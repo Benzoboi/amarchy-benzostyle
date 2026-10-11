@@ -1,0 +1,97 @@
+# benzo-desktop
+
+Windows-szerű asztal Omarchy (Hyprland) alatt: tálca, kis tálca a sarokban,
+asztali ikonok, Windows-os ablakkezelés és Material You téma. Ez a tároló
+mindent tartalmaz, ami ehhez a beállításhoz kell.
+
+- `home/`: a fájlok pontosan azon a helyen, ahol a `$HOME`-ban vannak
+- `patches/`: a hyprbars (címsor plugin) módosításai az eredeti verzióhoz képest
+- `sync.sh`: a gépen lévő aktuális állapotot bemásolja ide
+- `restore.sh`: mindent visszaállít egy (új) Omarchy rendszeren
+- `packages.txt`: a szükséges extra csomagok
+- `settings.txt`: a fájlokon kívüli beállítások (GTK-téma, ikonok, Omarchy téma)
+
+## Mentés és visszaállítás
+
+Változtatás után a mentés:
+
+```
+cd ~/benzo-desktop
+./sync.sh
+git add -A && git commit -m "leírás a változásról"
+```
+
+Visszaállítás (például újratelepítés után): `./restore.sh`, majd ki- és
+bejelentkezés.
+
+Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
+`git checkout <commit> -- home && ./restore.sh`.
+
+## Mi micsoda
+
+### Ablakkezelés (Hyprland, `~/.config/hypr/`)
+- `windows-style.lua`: minden ablak lebegő, átméretezhető a széleken és a
+  sarkokon, az új ablakok középen nyílnak; a fókusz kattintásra vált, nem
+  ugrik az egér; a rákattintott és az új ablak legfelülre kerül; a
+  minimalizált ablakok munkaterülete soha nem nyílik ki (a fókuszt kapó
+  minimalizált ablak visszajön)
+- `titlebars.lua`: Windows-os címsor (– □ ×) animált hoverrel, a színek a
+  témából jönnek; a □ fölött megállva Snap elrendezések
+- `winsnap.lua` + `~/.local/src/winsnap/`: a winsnap plugin. Ablak a szélre
+  húzva fél képernyőre, sarokba húzva negyedre, felülre húzva teljes méretre
+  ugrik, előnézettel; Super+nyilak; Snap Assist; a teljes méret eltakar
+  mindent, szögletes sarokkal; az appok saját – és □ gombja is ezt használja
+- `alttab.lua`: Alt+Tab a legutóbb használt ablakok élő előnézetével
+- `bindings.lua`: Super+A, a gyorsbeállítások panel
+- `monitors.lua`: a HDMI-s monitor balra, a laptop kijelzője jobbra
+- `gpu.lua`: hibrid Intel+NVIDIA laptop, az Intel végzi a videódekódolást
+  (javítja a YouTube-akadást)
+- `looknfeel.lua`: 16 px-es lekerekítés, vékony keret
+- `autostart.lua`: a hyprbars és a winsnap betöltése induláskor
+
+### Omarchy shell (`~/.config/omarchy/`)
+- `plugins/benzo.dock/`
+  - `Dock.qml`: tálca középen, rögzített appokkal (fájlok és mappák is),
+    átrendezés húzással, jobb klikkes menü (Új ablak, Rögzítés, Parancsikon az
+    asztalra, Bezárás), ablak-előnézet hoverre, fájlok rádobása az ikonokra;
+    csak teljes méretű ablaknál bújik el
+  - `Desktop.qml`: asztali ikonok a `~/Asztal` mappából, dupla kattintás,
+    húzás (a tálcára húzva rögzít), kijelölés kerettel, Delete, F2, Enter,
+    Ctrl+A/C/V, jobb klikkes menük, kép beállítása háttérképként, fájlok
+    fogadása a fájlkezelőből
+  - `Switcher.qml`: az Alt+Tab felülete
+  - `SnapLayouts.qml`: a Snap elrendezések panel
+  - `QuickSettings.qml`: gyorsbeállítások (Wi-Fi, Bluetooth, Ne zavarjanak,
+    Éjszakai fény, Ébren tartás, Energiamód, hangerő, fényerő, akkumulátor)
+  - `MenuRow.qml`: közös menüsor
+- `plugins/benzo.bar/`: az Omarchy sávjának másolata. Alul, a jobb sarokban
+  kis tálcaként jelenik meg, a végén gyorsbeállítások gombbal
+- `shell.json`: a sáv elrendezése, a pluginok listája, a tétlenségi idők
+- `themes/material-you/`: a háttérképből generált Material You téma
+- `backgrounds/`: saját háttérképek
+- `hooks/theme-set.d/material-you-gtk`: a GTK appok Material színei
+- `hooks/post-update.d/rebuild-hyprland-plugins`: Hyprland-frissítés után
+  újrafordítja a két plugint
+
+### Egyéb
+- `~/.local/bin/material-you`: Material You téma generálása a háttérképből
+  (matugen)
+- `~/.local/bin/material-you-watch` és
+  `~/.config/systemd/user/material-you-watch.service`: háttérképváltáskor
+  újragenerálja a színeket
+- `~/.local/bin/benzo-files`: az asztal fájlműveletei (áthúzás, másolás,
+  beillesztés), Windows-os szabályokkal, felülírás nélkül
+- `~/.local/state/benzo-dock/`: a rögzített appok és az ikonpozíciók
+- `~/.config/brave-flags.conf`: a Brave Wayland- és videóbeállításai
+- `~/.config/gtk-3.0/gtk.css`, `gtk-4.0/gtk.css`: GTK Material színek
+- `~/.config/user-dirs.dirs`: az Asztal mappa
+- `home/Asztal/*.desktop`: az asztali parancsikonok
+
+## Fontos tudnivalók
+- A Hyprland pluginokat működés közben **nem szabad újratölteni** (`hyprctl
+  plugin unload/load`), mert összeomolhat tőle a Hyprland. Új verzió
+  telepítése után jelentkezz ki és be.
+- A betöltött `.so` fájlt soha ne írd felül helyben (`cp`): új fájlba kell
+  másolni, és átnevezéssel cserélni (a winsnapnél erre van a `make install`).
+- A `benzo.dock` és a `benzo.bar` módosításai csak `omarchy restart shell`
+  után lépnek életbe.

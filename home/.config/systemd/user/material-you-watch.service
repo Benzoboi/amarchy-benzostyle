@@ -1,0 +1,12 @@
+[Unit]
+Description=Regenerate Material You colors when the wallpaper changes
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/material-you-watch
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

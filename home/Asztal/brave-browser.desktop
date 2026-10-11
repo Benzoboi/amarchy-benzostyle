@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Brave
+Icon=brave-desktop
+Exec=gtk-launch brave-browser

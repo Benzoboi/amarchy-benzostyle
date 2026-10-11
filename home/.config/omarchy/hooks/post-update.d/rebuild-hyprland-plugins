@@ -1,0 +1,33 @@
+#!/bin/bash
+# Rebuild the custom Hyprland plugins (winsnap, patched hyprbars) after an update
+# when the Hyprland headers changed. Plugins are built against one exact Hyprland
+# version and stop loading after an upgrade otherwise. The new build is used from
+# the next login; the running Hyprland keeps its loaded copy.
+
+STAMP=$HOME/.local/state/hyprland-plugins.version
+DEST=$HOME/.local/lib/hyprland
+current=$(pkg-config --modversion hyprland 2>/dev/null)-$(stat -c %Y /usr/include/hyprland/src/version.h 2>/dev/null)
+
+[[ -n $current && $current != "$(cat "$STAMP" 2>/dev/null)" ]] || exit 0
+
+failed=()
+install_so() { cp "$1" "$DEST/$2.new" && mv -f "$DEST/$2.new" "$DEST/$2"; }
+
+if make -C "$HOME/.local/src/winsnap" -B >/dev/null 2>&1; then
+  install_so "$HOME/.local/src/winsnap/winsnap.so" winsnap.so
+else
+  failed+=(winsnap)
+fi
+
+if make -C "$HOME/.local/src/hyprland-plugins/hyprbars" -B >/dev/null 2>&1; then
+  install_so "$HOME/.local/src/hyprland-plugins/hyprbars/hyprbars.so" hyprbars.so
+else
+  failed+=(hyprbars)
+fi
+
+if (( ${#failed[@]} == 0 )); then
+  echo "$current" >"$STAMP"
+  omarchy-notification-send -u low "Ablakkezelő pluginok frissítve" "Kijelentkezés után lépnek életbe." 2>/dev/null || true
+else
+  omarchy-notification-send -u critical "Plugin-fordítás sikertelen: ${failed[*]}" "A címsorok vagy az igazítás a következő bejelentkezéskor hiányozhat." 2>/dev/null || true
+fi

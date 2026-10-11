@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Foot
+Icon=foot
+Exec=gtk-launch foot

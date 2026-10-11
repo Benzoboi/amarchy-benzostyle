@@ -1,0 +1,23 @@
+#!/bin/bash
+# Material You: GTK apps follow the generated Material 3 colors (adw-gtk3 +
+# libadwaita color overrides). Other themes get Omarchy's defaults back.
+
+THEME_DIR=$HOME/.local/state/omarchy/current/theme
+MARKER="/* material-you: generated"
+
+for dir in gtk-3.0 gtk-4.0; do
+  css=$HOME/.config/$dir/gtk.css
+  if [[ $1 == "material-you" && -f $THEME_DIR/gtk.css ]]; then
+    mkdir -p "$(dirname "$css")"
+    # never clobber a gtk.css the user wrote by hand
+    if [[ ! -f $css ]] || grep -qF "$MARKER" "$css"; then
+      cp "$THEME_DIR/gtk.css" "$css"
+    fi
+  elif [[ -f $css ]] && grep -qF "$MARKER" "$css"; then
+    rm -f "$css"
+  fi
+done
+
+if [[ $1 == "material-you" ]]; then
+  gsettings set org.gnome.desktop.interface gtk-theme "adw-gtk3-dark"
+fi

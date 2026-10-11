@@ -1,0 +1,27 @@
+[
+  {
+    "id": "org.gnome.Nautilus",
+    "pattern": "^org\\.gnome\\.Nautilus$",
+    "flags": ""
+  },
+  {
+    "id": "discord",
+    "pattern": "^discord$",
+    "flags": ""
+  },
+  {
+    "id": "brave-browser",
+    "pattern": "^brave-browser$",
+    "flags": ""
+  },
+  {
+    "id": "foot",
+    "pattern": "^foot(client)?$",
+    "flags": ""
+  },
+  {
+    "id": "spotify",
+    "pattern": "^Spotify$",
+    "flags": ""
+  }
+]

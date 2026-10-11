@@ -1,0 +1,16 @@
+#!/bin/bash
+# Reruns material-you when the background changes while the Material You theme
+# is active, so the colors always follow the wallpaper.
+
+STATE=$HOME/.local/state/omarchy/current
+LAST=$HOME/.cache/material-you/last
+
+while inotifywait -qq -e create,moved_to,attrib --include '/background$' "$STATE"; do
+  sleep 0.5 # let the switcher finish
+  [[ $(cat "$STATE/theme.name" 2>/dev/null) == "material-you" ]] || continue
+  bg=$(readlink -f "$STATE/background") || continue
+  [[ -f $bg && $bg != "$(cat "$LAST" 2>/dev/null)" ]] || continue
+  # the theme's own copy lives in the live theme dir; nothing new to do
+  [[ $bg == "$(readlink -f "$STATE/theme")"/* ]] && continue
+  material-you "$bg"
+done

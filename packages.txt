@@ -1,0 +1,9 @@
+# needed on top of a stock Omarchy install
+matugen          # Material You colors from the wallpaper
+adw-gtk-theme    # GTK3 apps in the Material You colors
+inotify-tools    # wallpaper watcher
+wl-clipboard     # desktop Ctrl+C / Ctrl+V
+rsync            # sync.sh
+base-devel       # building the Hyprland plugins
+pkgconf
+vlc-plugin-ffmpeg  # VLC codecs (H.264, E-AC3, ...)

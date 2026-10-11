@@ -1,0 +1,399 @@
+diff --git i/hyprbars/Makefile w/hyprbars/Makefile
+index 59c7a93..9249778 100644
+--- i/hyprbars/Makefile
++++ w/hyprbars/Makefile
+@@ -10,7 +10,7 @@ CXXFLAGS += -shared -fPIC -std=c++2b -Wno-c++11-narrowing
+ INCLUDES = `pkg-config --cflags pixman-1 libdrm hyprland libinput libudev wayland-server xkbcommon`
+ LIBS =
+ 
+-SRC = main.cpp barDeco.cpp BarPassElement.cpp
++SRC = main.cpp barDeco.cpp BarPassElement.cpp csd.cpp
+ TARGET = hyprbars.so
+ 
+ all: $(TARGET)
+diff --git i/hyprbars/barDeco.cpp w/hyprbars/barDeco.cpp
+index c27653d..356cc06 100644
+--- i/hyprbars/barDeco.cpp
++++ w/hyprbars/barDeco.cpp
+@@ -25,6 +25,8 @@
+ 
+ #include "globals.hpp"
+ #include "BarPassElement.hpp"
++#include "csd.hpp"
++#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
+ 
+ #include <climits>
+ 
+@@ -55,6 +57,8 @@ CHyprBar::CHyprBar(PHLWINDOW pWindow) : IHyprWindowDecoration(pWindow) {
+ }
+ 
+ CHyprBar::~CHyprBar() {
++    if (m_hoverTimer)
++        g_pEventLoopManager->removeTimer(m_hoverTimer);
+     std::erase(g_pGlobalState->bars, m_self);
+ }
+ 
+@@ -123,6 +127,13 @@ bool CHyprBar::inputIsValid() {
+ }
+ 
+ void CHyprBar::onMouseButton(Event::SCallbackInfo& info, IPointer::SButtonEvent e) {
++    // Always finish a drag on release, even when the cursor ended up over a
++    // layer surface (bar, dock) or another window; otherwise the drag gets stuck.
++    if (e.state != WL_POINTER_BUTTON_STATE_PRESSED && (m_bDraggingThis || m_bDragPending || m_bCancelledDown)) {
++        handleUpEvent(info);
++        return;
++    }
++
+     if (!inputIsValid())
+         return;
+ 
+@@ -151,8 +162,7 @@ void CHyprBar::onTouchUp(Event::SCallbackInfo& info, ITouch::SUpEvent e) {
+ 
+ void CHyprBar::onMouseMove(Vector2D coords) {
+     // ensure proper redraws of button icons on hover when using hardware cursors
+-    if (g_pGlobalState->config.iconOnHover->value())
+-        damageOnButtonHover();
++    damageOnButtonHover();
+ 
+     if (!m_bDragPending || m_bTouchEv || !validMapped(m_pWindow) || m_touchId != 0)
+         return;
+@@ -238,7 +248,7 @@ void CHyprBar::handleDownEvent(Event::SCallbackInfo& info, std::optional<ITouch:
+ 
+     if (!ON_DOUBLE_CLICK.empty() &&
+         std::chrono::duration_cast<std::chrono::milliseconds>(Time::steadyNow() - m_lastMouseDown).count() < 400 /* Arbitrary delay I found suitable */) {
+-        Config::Supplementary::executor()->spawn(ON_DOUBLE_CLICK);
++        Config::Supplementary::executor()->spawn(withAddress(ON_DOUBLE_CLICK));
+         m_bDragPending = false;
+     } else {
+         m_lastMouseDown = Time::steadyNow();
+@@ -276,6 +286,62 @@ void CHyprBar::handleMovement() {
+     return;
+ }
+ 
++// {address} in a command becomes this bar's window, so actions hit the window
++// they belong to, whatever has focus right now.
++std::string CHyprBar::withAddress(std::string cmd) {
++    const auto ADDR = std::format("0x{:x}", (uintptr_t)m_pWindow.lock().get());
++    for (size_t pos = 0; (pos = cmd.find("{address}", pos)) != std::string::npos; pos += ADDR.size())
++        cmd.replace(pos, 9, ADDR);
++    return cmd;
++}
++
++// Start (or stop) the hover_action timer for the button under the pointer.
++void CHyprBar::armHoverAction() {
++    if (m_hoverTimer) {
++        g_pEventLoopManager->removeTimer(m_hoverTimer);
++        m_hoverTimer.reset();
++    }
++    m_hoverTimerButton = -1;
++
++    int hovered = -1;
++    for (size_t i = 0; i < g_pGlobalState->buttons.size() && i < 32; ++i) {
++        if (m_iButtonHoverState & (1u << i))
++            hovered = i;
++    }
++    if (hovered < 0 || g_pGlobalState->buttons[hovered].hoverCmd.empty())
++        return;
++
++    // global position of the button's bottom center
++    const auto BARPADDING       = g_pGlobalState->config.barPadding->value();
++    const auto BARBUTTONPADDING = g_pGlobalState->config.barButtonPadding->value();
++    const auto HEIGHT           = g_pGlobalState->config.barHeight->value();
++    const bool BUTTONSRIGHT     = g_pGlobalState->config.barButtonsAlignment->value() != "left";
++    const auto BOX              = assignedBoxGlobal();
++    float      offset           = BARPADDING;
++    for (int i = 0; i < hovered; ++i)
++        offset += BARBUTTONPADDING + g_pGlobalState->buttons[i].size;
++    const auto& b  = g_pGlobalState->buttons[hovered];
++    const float cx = BUTTONSRIGHT ? BOX.w - offset - b.size / 2.0 : offset + b.size / 2.0;
++    m_hoverTimerPos    = {BOX.x + cx, BOX.y + HEIGHT};
++    m_hoverTimerButton = hovered;
++
++    m_hoverTimer = makeShared<CEventLoopTimer>(
++        std::chrono::milliseconds(450),
++        [this](SP<CEventLoopTimer> self, void*) {
++            const int i = m_hoverTimerButton;
++            if (i < 0 || i >= (int)g_pGlobalState->buttons.size() || !(m_iButtonHoverState & (1u << i)))
++                return;
++            auto cmd = withAddress(g_pGlobalState->buttons[i].hoverCmd);
++            for (const auto& [key, val] : {std::pair{"{x}", (int)m_hoverTimerPos.x}, std::pair{"{y}", (int)m_hoverTimerPos.y}}) {
++                for (size_t pos = 0; (pos = cmd.find(key, pos)) != std::string::npos;)
++                    cmd.replace(pos, 3, std::to_string(val));
++            }
++            Config::Supplementary::executor()->spawn(cmd);
++        },
++        nullptr);
++    g_pEventLoopManager->addTimer(m_hoverTimer);
++}
++
+ bool CHyprBar::doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButtonPadding, Config::INTEGER barHeight, Vector2D COORDS, const bool BUTTONSRIGHT) {
+     //check if on a button
+     float offset = barPadding;
+@@ -285,8 +351,13 @@ bool CHyprBar::doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButt
+         Vector2D   currentPos = Vector2D{(BUTTONSRIGHT ? BARBUF.x - barButtonPadding - b.size - offset : offset), (BARBUF.y - b.size) / 2.0}.floor();
+ 
+         if (VECINRECT(COORDS, currentPos.x, currentPos.y, currentPos.x + b.size + barButtonPadding, currentPos.y + b.size)) {
+-            // hit on close
+-            g_pKeybindManager->m_dispatchers["exec"](b.cmd);
++            // run the button's command (the legacy "exec" dispatcher does nothing with a Lua config)
++            const auto cmd = withAddress(b.cmd);
++            const auto PID = Config::Supplementary::executor()->spawn(cmd);
++            if (FILE* f = fopen((std::string(getenv("XDG_RUNTIME_DIR") ? getenv("XDG_RUNTIME_DIR") : "/tmp") + "/hyprbars.log").c_str(), "a")) {
++                fprintf(f, "button '%s' -> %s\n", cmd.c_str(), PID ? "spawned" : "spawn failed");
++                fclose(f);
++            }
+             return true;
+         }
+ 
+@@ -350,18 +421,33 @@ void CHyprBar::renderBarButtons(CBox* barBox, const float scale, const float a)
+     const auto visibleCount    = getVisibleButtonCount(BARBUTTONPADDING, BARPADDING, Vector2D{barBox->w, barBox->h}, scale);
+     const bool INVALIDATEICONS = m_bButtonsDirty || m_bWindowSizeChanged;
+ 
++    // hover animation: ease toward the hover state over ~150ms
++    const auto NOW = Time::steadyNow();
++    const float DT  = std::min(std::chrono::duration<float>(NOW - m_lastAnimTick).count(), 0.1F);
++    m_lastAnimTick  = NOW;
++    bool animating  = false;
++
+     int        offset = BARPADDING * scale;
+     for (size_t i = 0; i < visibleCount; ++i) {
+         auto&      button           = g_pGlobalState->buttons[i];
+         const auto scaledButtonSize = button.size * scale;
+         const auto scaledButtonsPad = BARBUTTONPADDING * scale;
+ 
++        if (i < m_hoverAnim.size()) {
++            const float TARGET = (m_iButtonHoverState & (1u << i)) ? 1.F : 0.F;
++            auto&       anim   = m_hoverAnim[i];
++            anim               = TARGET > anim ? std::min(TARGET, anim + DT / 0.15F) : std::max(TARGET, anim - DT / 0.2F);
++            animating |= anim != TARGET;
++        }
++
+         auto       color = button.bgcol;
+ 
+         if (INACTIVECOLOR > 0) {
+             color = m_bWindowHasFocus ? color : configColor(INACTIVECOLOR);
+-            if (INVALIDATEICONS && button.userfg && button.iconTex)
+-                button.iconTex = nullptr;
++            if (INVALIDATEICONS && button.userfg && button.iconTex) {
++                button.iconTex      = nullptr;
++                button.hoverIconTex = nullptr;
++            }
+         }
+ 
+         color.a *= a;
+@@ -372,8 +458,23 @@ void CHyprBar::renderBarButtons(CBox* barBox, const float scale, const float a)
+ 
+         g_pHyprOpenGL->renderRect(buttonBox, color, {.round = static_cast<int>(std::round(scaledButtonSize / 2.0)), .roundingPower = 2.F});
+ 
++        // hover: a circle that grows and fades in (Material 3 state layer)
++        if (i < m_hoverAnim.size() && m_hoverAnim[i] > 0.F) {
++            const float t     = m_hoverAnim[i];
++            const float eased = 1.F - (1.F - t) * (1.F - t);
++            auto        hover = button.hoverbg.value_or(CHyprColor(button.fgcol.r, button.fgcol.g, button.fgcol.b, 0.14));
++            hover.a *= eased * a;
++
++            const double grow    = scaledButtonSize * (0.25 + 0.15 * eased); // ends 40% larger than the icon cell
++            CBox         hoverBox = buttonBox.copy().expand(grow - scaledButtonSize * 0.25).round();
++            g_pHyprOpenGL->renderRect(hoverBox, hover, {.round = static_cast<int>(std::round(hoverBox.h / 2.0)), .roundingPower = 2.F});
++        }
++
+         offset += scaledButtonsPad + scaledButtonSize;
+     }
++
++    if (animating)
++        damageEntire();
+ }
+ 
+ void CHyprBar::renderBarButtonsText(CBox* barBox, const float scale, const float a) {
+@@ -415,16 +516,20 @@ void CHyprBar::renderBarButtonsText(CBox* barBox, const float scale, const float
+         const auto iconY = barBox->y + barBox->height / 2.0 - button.iconTex->m_size.y / 2.0;
+         CBox       pos   = {iconX, iconY, button.iconTex->m_size.x, button.iconTex->m_size.y};
+ 
+-        if (!ICONONHOVER || (ICONONHOVER && m_iButtonHoverState > 0))
+-            g_pHyprOpenGL->renderTexture(button.iconTex, pos, {.a = a});
++        if (button.hoverfg && (!button.hoverIconTex || button.hoverIconTex->m_texID == 0))
++            button.hoverIconTex = g_pHyprRenderer->renderText(button.icon, *button.hoverfg, std::round(button.size * 0.62 * scale), false, "sans", scaledButtonSize);
++
++        const float HOVERT = i < m_hoverAnim.size() ? m_hoverAnim[i] : 0.F;
++        if (!ICONONHOVER || (ICONONHOVER && m_iButtonHoverState > 0)) {
++            if (button.hoverIconTex && button.hoverIconTex->m_texID != 0 && HOVERT > 0.F) {
++                g_pHyprOpenGL->renderTexture(button.iconTex, pos, {.a = a * (1.F - HOVERT)});
++                g_pHyprOpenGL->renderTexture(button.hoverIconTex, pos, {.a = a * HOVERT});
++            } else
++                g_pHyprOpenGL->renderTexture(button.iconTex, pos, {.a = a});
++        }
+         offset += scaledButtonsPad + scaledButtonSize;
+ 
+-        bool currentBit = (m_iButtonHoverState & (1 << i)) != 0;
+-        if (hovering != currentBit) {
+-            m_iButtonHoverState ^= (1 << i);
+-            // damage to get rid of some artifacts when icons are "hidden"
+-            damageEntire();
+-        }
++        (void)hovering;
+     }
+ }
+ 
+@@ -436,6 +541,10 @@ void CHyprBar::draw(PHLMONITOR pMonitor, const float& a) {
+         g_pDecorationPositioner->repositionDeco(this);
+     }
+ 
++    // the client may switch decoration mode after mapping (e.g. a browser setting)
++    if (validMapped(m_pWindow) && clientDrawsOwnDecorations(m_pWindow.lock()) != m_bClientDecorated)
++        updateRules();
++
+     if (m_hidden || !validMapped(m_pWindow) || !ENABLED)
+         return;
+ 
+@@ -653,6 +762,11 @@ void CHyprBar::updateRules() {
+ 
+     if (PWINDOW->m_ruleApplicator->m_otherProps.props.contains(g_pGlobalState->nobarRuleIdx))
+         m_hidden = truthy(PWINDOW->m_ruleApplicator->m_otherProps.props.at(g_pGlobalState->nobarRuleIdx)->effect);
++
++    // apps with their own title bar and buttons don't get a second one
++    m_bClientDecorated = clientDrawsOwnDecorations(PWINDOW);
++    if (m_bClientDecorated)
++        m_hidden = true;
+     if (PWINDOW->m_ruleApplicator->m_otherProps.props.contains(g_pGlobalState->barColorRuleIdx))
+         m_bForcedBarColor = CHyprColor(Config::ParserUtils::parseColor(PWINDOW->m_ruleApplicator->m_otherProps.props.at(g_pGlobalState->barColorRuleIdx)->effect).value_or(0));
+     if (PWINDOW->m_ruleApplicator->m_otherProps.props.contains(g_pGlobalState->titleColorRuleIdx))
+@@ -665,6 +779,9 @@ void CHyprBar::updateRules() {
+ }
+ 
+ void CHyprBar::damageOnButtonHover() {
++    if (m_hidden || !validMapped(m_pWindow))
++        return;
++
+     const auto BARPADDING       = g_pGlobalState->config.barPadding->value();
+     const auto BARBUTTONPADDING = g_pGlobalState->config.barButtonPadding->value();
+     const auto HEIGHT           = g_pGlobalState->config.barHeight->value();
+@@ -675,17 +792,22 @@ void CHyprBar::damageOnButtonHover() {
+ 
+     const auto COORDS = cursorRelativeToBar();
+ 
+-    for (auto& b : g_pGlobalState->buttons) {
+-        const auto BARBUF     = Vector2D{(int)assignedBoxGlobal().w, HEIGHT};
+-        Vector2D   currentPos = Vector2D{(BUTTONSRIGHT ? BARBUF.x - BARBUTTONPADDING - b.size - offset : offset), (BARBUF.y - b.size) / 2.0}.floor();
++    unsigned int hoverState = 0;
++    for (size_t i = 0; i < g_pGlobalState->buttons.size() && i < 32; ++i) {
++        const auto& b          = g_pGlobalState->buttons[i];
++        const auto  BARBUF     = Vector2D{(int)assignedBoxGlobal().w, HEIGHT};
++        Vector2D    currentPos = Vector2D{(BUTTONSRIGHT ? BARBUF.x - BARBUTTONPADDING - b.size - offset : offset), (BARBUF.y - b.size) / 2.0}.floor();
+ 
+-        bool       hover = VECINRECT(COORDS, currentPos.x, currentPos.y, currentPos.x + b.size + BARBUTTONPADDING, currentPos.y + b.size);
+-
+-        if (hover != m_bButtonHovered) {
+-            m_bButtonHovered = hover;
+-            damageEntire();
+-        }
++        if (VECINRECT(COORDS, currentPos.x, currentPos.y, currentPos.x + b.size + BARBUTTONPADDING, currentPos.y + b.size))
++            hoverState |= (1u << i);
+ 
+         offset += BARBUTTONPADDING + b.size;
+     }
++
++    if (hoverState != m_iButtonHoverState) {
++        m_iButtonHoverState = hoverState;
++        m_bButtonHovered    = hoverState != 0;
++        damageEntire();
++        armHoverAction();
++    }
+ }
+diff --git i/hyprbars/barDeco.hpp w/hyprbars/barDeco.hpp
+index a3b4e2d..9707c3d 100644
+--- i/hyprbars/barDeco.hpp
++++ w/hyprbars/barDeco.hpp
+@@ -1,5 +1,9 @@
+ #pragma once
+ 
++#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
++
++#include <array>
++
+ #define WLR_USE_UNSTABLE
+ 
+ #include <hyprland/src/render/decorations/IHyprWindowDecoration.hpp>
+@@ -93,6 +97,8 @@ class CHyprBar : public IHyprWindowDecoration {
+     void handleDownEvent(Event::SCallbackInfo& info, std::optional<ITouch::SDownEvent> touchEvent);
+     void handleUpEvent(Event::SCallbackInfo& info);
+     void handleMovement();
++    std::string withAddress(std::string cmd);
++    void        armHoverAction();
+     bool doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButtonPadding, Config::INTEGER barHeight, Vector2D COORDS, bool BUTTONSRIGHT);
+ 
+     CBox assignedBoxGlobal();
+@@ -115,6 +121,18 @@ class CHyprBar : public IHyprWindowDecoration {
+     // store hover state for buttons as a bitfield
+     unsigned int m_iButtonHoverState = 0;
+ 
++    // hover animation progress per button (0 = idle, 1 = fully hovered)
++    std::array<float, 32> m_hoverAnim{};
++    Time::steady_tp       m_lastAnimTick = Time::steadyNow();
++
++    // hover_action: fires once the pointer rests on a button
++    SP<CEventLoopTimer> m_hoverTimer;
++    int                 m_hoverTimerButton = -1;
++    Vector2D            m_hoverTimerPos;
++
++    // the client draws its own title bar (CSD): don't add ours
++    bool m_bClientDecorated = false;
++
+     // for dynamic updates
+     int    m_iLastHeight = 0;
+ 
+diff --git i/hyprbars/globals.hpp w/hyprbars/globals.hpp
+index 0ef19ae..a4bf61d 100644
+--- i/hyprbars/globals.hpp
++++ w/hyprbars/globals.hpp
+@@ -1,3 +1,4 @@
++#include <optional>
+ #pragma once
+ 
+ #include <hyprland/src/plugins/PluginAPI.hpp>
+@@ -18,6 +19,13 @@ struct SHyprButton {
+     float                size    = 10;
+     std::string          icon    = "";
+     SP<Render::ITexture> iconTex;
++
++    // hover effect (optional): background circle and icon color while hovered
++    std::optional<CHyprColor> hoverbg;
++    std::optional<CHyprColor> hoverfg;
++    // run after hovering the button for a moment ({address}, {x}, {y} = button bottom center)
++    std::string               hoverCmd;
++    SP<Render::ITexture>      hoverIconTex;
+ };
+ 
+ class CHyprBar;
+diff --git i/hyprbars/main.cpp w/hyprbars/main.cpp
+index ae9c90b..56a258b 100644
+--- i/hyprbars/main.cpp
++++ w/hyprbars/main.cpp
+@@ -182,6 +182,28 @@ int newLuaButton(lua_State* L) {
+         button.cmd = lua_tostring(L, -1);
+     }
+ 
++    for (const auto& [field, target] : {std::pair{"hover_bg_color", &button.hoverbg}, std::pair{"hover_fg_color", &button.hoverfg}}) {
++        Hyprutils::Utils::CScopeGuard x([L] { lua_pop(L, 1); });
++
++        lua_getfield(L, 1, field);
++        if (lua_isnil(L, -1))
++            continue;
++
++        Config::Lua::CLuaConfigColor parser(0);
++        auto                         err = parser.parse(L);
++        if (err.errorCode != Config::Lua::PARSE_ERROR_OK)
++            return Config::Lua::Bindings::Internal::configError(L, std::string("add_button: failed to parse ") + field);
++
++        *target = parser.parsed();
++    }
++
++    {
++        Hyprutils::Utils::CScopeGuard x([L] { lua_pop(L, 1); });
++        lua_getfield(L, 1, "hover_action");
++        if (lua_isstring(L, -1))
++            button.hoverCmd = lua_tostring(L, -1);
++    }
++
+     g_pGlobalState->buttons.push_back(std::move(button));
+ 
+     for (auto& b : g_pGlobalState->bars) {

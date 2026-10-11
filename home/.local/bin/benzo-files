@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""benzo-files: file operations for the benzo.dock desktop (Windows rules).
+
+  benzo-files drop <dir> <uri>...   drag & drop into <dir>: move when the source is
+                                    on the same drive, copy otherwise
+  benzo-files copy <path>...        Ctrl+C: put files on the clipboard
+  benzo-files paste <dir>           Ctrl+V: paste files from the clipboard
+                                    (copy, or move after a cut in the file manager)
+
+Never overwrites: a clashing name gets " (2)", " (3)", ...
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import quote, unquote, urlparse
+
+GNOME = "x-special/gnome-copied-files"
+
+
+def to_path(uri):
+    uri = uri.strip()
+    if not uri or uri.startswith("#"):
+        return None
+    if uri.startswith("file://"):
+        return Path(unquote(urlparse(uri).path))
+    return Path(uri) if uri.startswith("/") else None
+
+
+def free_name(target):
+    if not target.exists():
+        return target
+    stem, suffix = (target.name, "") if target.is_dir() else (target.stem, target.suffix)
+    n = 2
+    while True:
+        candidate = target.with_name(f"{stem} ({n}){suffix}")
+        if not candidate.exists():
+            return candidate
+        n += 1
+
+
+def transfer(src, dest_dir, move):
+    if not src.exists():
+        return
+    dest_dir = Path(dest_dir)
+    # dropping something onto the folder it already lives in does nothing
+    if src.parent.resolve() == dest_dir.resolve():
+        return
+    # never into itself
+    if src.is_dir() and dest_dir.resolve().is_relative_to(src.resolve()):
+        return
+    target = free_name(dest_dir / src.name)
+    if move:
+        shutil.move(str(src), str(target))
+    elif src.is_dir():
+        shutil.copytree(src, target, symlinks=True)
+    else:
+        shutil.copy2(src, target)
+
+
+def same_drive(a, b):
+    try:
+        return os.stat(a).st_dev == os.stat(b).st_dev
+    except OSError:
+        return False
+
+
+def cmd_drop(dest, uris):
+    for uri in uris:
+        src = to_path(uri)
+        if src:
+            transfer(src, dest, move=same_drive(src, dest))
+
+
+def cmd_copy(paths):
+    uris = ["file://" + quote(str(Path(p).resolve())) for p in paths]
+    data = "copy\n" + "\n".join(uris)
+    subprocess.run(["wl-copy", "-t", GNOME], input=data.encode(), check=False)
+
+
+def cmd_paste(dest):
+    types = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True).stdout.split()
+    if GNOME in types:
+        lines = subprocess.run(["wl-paste", "-n", "-t", GNOME], capture_output=True, text=True).stdout.splitlines()
+        op, uris = (lines[0], lines[1:]) if lines else ("copy", [])
+    elif "text/uri-list" in types:
+        op, uris = "copy", subprocess.run(["wl-paste", "-n", "-t", "text/uri-list"], capture_output=True, text=True).stdout.splitlines()
+    else:
+        return
+    for uri in uris:
+        src = to_path(uri)
+        if src:
+            transfer(src, dest, move=(op == "cut"))
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    cmd, args = sys.argv[1], sys.argv[2:]
+    if cmd == "drop" and args:
+        cmd_drop(args[0], args[1:])
+    elif cmd == "copy":
+        cmd_copy(args)
+    elif cmd == "paste" and args:
+        cmd_paste(args[0])
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

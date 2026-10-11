@@ -1,0 +1,4 @@
+gtk-theme='adw-gtk3-dark'
+icon-theme='Yaru-blue'
+color-scheme='prefer-dark'
+omarchy-theme=material-you

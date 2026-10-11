@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "benzo.dock",
+  "name": "Dock",
+  "version": "1.0.0",
+  "author": "benzo",
+  "description": "macOS-style dock: centered, rounded, open windows with hover magnification",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "Dock.qml"
+  }
+}

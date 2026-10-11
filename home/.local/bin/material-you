@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""material-you: Material 3 (Material You) Omarchy theme from a wallpaper.
+
+Usage: material-you [image]      (default: the current background)
+
+Builds ~/.config/omarchy/themes/material-you from the image with matugen
+(colors.toml, shell.toml, GTK colors, icon color), applies it, and keeps the
+image as the background. The material-you-watch service reruns this whenever
+the background changes while the theme is active.
+"""
+
+import colorsys
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+THEME = HOME / ".config/omarchy/themes/material-you"
+STATE = HOME / ".local/state/omarchy/current"
+CACHE = HOME / ".cache/material-you"
+TEMPLATE = Path(os.environ.get("OMARCHY_PATH", "/usr/share/omarchy")) / "default/themed/shell.toml.tpl"
+
+
+def hex_rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i : i + 2], 16) for i in (0, 2, 4))
+
+
+def rgb_hex(c):
+    return "#%02x%02x%02x" % tuple(max(0, min(255, round(v))) for v in c)
+
+
+def mix(a, b, t):
+    a, b = hex_rgb(a), hex_rgb(b)
+    return rgb_hex([x * (1 - t) + y * t for x, y in zip(a, b)])
+
+
+def hue(h):
+    r, g, b = (v / 255 for v in hex_rgb(h))
+    return colorsys.rgb_to_hls(r, g, b)[0] * 360
+
+
+def scheme(image):
+    out = subprocess.run(
+        ["matugen", "image", str(image), "--dry-run", "-q", "--json", "hex", "--mode", "dark", "--prefer", "saturation"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    colors = json.loads(out)["colors"]
+    return {k: v["dark"]["color"] for k, v in colors.items()}
+
+
+def palette(m):
+    # Terminal/ANSI colors: soft M3-style tones, harmonized toward the primary.
+    p = m["primary"]
+    h = lambda c: mix(c, p, 0.18)
+    ansi = {
+        "red": h("#ffb4ab"),
+        "yellow": h("#efd68c"),
+        "orange": h("#ffb68c"),
+        "green": h("#a9d4a0"),
+        "cyan": h("#92d2d0"),
+        "blue": h("#a9c7ff"),
+        "magenta": h("#e5b6ec"),
+        "brown": h("#a68a7c"),
+    }
+    c = {
+        "accent": m["primary"],
+        "selection": m["secondary_container"],
+        "muted": m["outline"],
+        "background": m["surface"],
+        "dark_background": m["surface_container_low"],
+        "darker_background": m["surface_container_lowest"],
+        "lighter_background": m["surface_container_high"],
+        "foreground": m["on_surface"],
+        "dark_foreground": m["outline"],
+        "light_foreground": m["on_surface_variant"],
+        "bright_foreground": m["on_surface"],
+        **ansi,
+        **{"bright_" + k: mix(v, "#ffffff", 0.15) for k, v in ansi.items() if k not in ("orange", "brown")},
+        "hyprland_active_border": m["primary"],
+        "hyprland_inactive_border": m["outline_variant"],
+    }
+    return c
+
+
+def colors_toml(c, m):
+    lines = ['mode = "dark"', ""]
+    lines += [f'{k} = "{v}"' for k, v in c.items()]
+    lines += ["", "# Material 3 roles (used by the title bars and GTK colors)"]
+    lines += [f'm3_{k} = "{v}"' for k, v in sorted(m.items())]
+    return "\n".join(lines) + "\n"
+
+
+def shell_toml(c, m):
+    s = TEMPLATE.read_text()
+    s = re.sub(r"\{\{\s*shell_gradient\s+\w+\s+(\w+)\s*\}\}", lambda x: m["primary"] if x.group(1) == "accent" else m["outline_variant"], s)
+    s = re.sub(r"\{\{\s*mix\s+foreground\s+background\s+(\d+)%\s*\}\}", lambda x: mix(c["foreground"], c["background"], int(x.group(1)) / 100), s)
+    s = re.sub(r"\{\{\s*(\w+)\s*\}\}", lambda x: c[x.group(1)], s)
+
+    # Material 3 surfaces: tonal containers, state layers, soft outlines.
+    overrides = {
+        "bar": {"background": m["surface_container"], "text": m["on_surface"], "active": m["error"]},
+        "controls": {
+            "normal-color": m["on_surface"], "normal-fill-alpha": 0.06, "normal-border-width": 0,
+            "hover-cursor-color": m["on_surface"], "hover-cursor-fill-alpha": 0.08, "hover-cursor-border-width": 0,
+            "focus-color": m["primary"], "focus-fill-alpha": 0.12, "focus-border": m["primary"], "focus-border-width": 1, "focus-border-alpha": 0.6,
+            "selected-color": m["primary"], "selected-fill-alpha": 0.24, "selected-border-width": 0,
+            "pressed-fill-alpha": 0.12, "selection-fill-alpha": 0.4,
+        },
+        "popups": {"background": m["surface_container_high"], "text": m["on_surface"], "border": m["outline_variant"]},
+        "tooltip": {"background": m["inverse_surface"], "text": m["inverse_on_surface"], "border": m["inverse_surface"]},
+        "notifications": {"background": m["surface_container_high"], "text": m["on_surface"], "border": m["outline_variant"], "countdown": m["primary"]},
+        "polkit": {"background": m["surface_container_high"], "border": m["outline_variant"], "scrim": m["scrim"], "accent": m["primary"], "text-error": m["error"], "border-error": m["error"]},
+        "lock": {"background": m["surface_container_high"], "border": m["outline_variant"], "border-active": m["primary"], "border-error": m["error"], "text-error": m["error"], "selection": m["primary"]},
+        "image-picker": {"scrim": m["scrim"], "selected-border": m["primary"], "unselected-border": m["outline_variant"]},
+    }
+    for sec in ("menu", "launcher"):
+        overrides[sec] = {
+            "background": m["surface_container"], "text": m["on_surface"], "border": m["outline_variant"],
+            "scrim": m["scrim"], "selected-background": m["secondary_container"], "selected-background-alpha": 1.0,
+            "selected-text": m["on_secondary_container"], "selected-border": m["secondary_container"], "selected-border-alpha": 0.0,
+        }
+    out, sec = [], None
+    for line in s.splitlines():
+        hdr = re.match(r"^\[([\w-]+)\]", line)
+        if hdr:
+            sec = hdr.group(1)
+        kv = re.match(r"^#?\s*([\w-]+)\s*=", line)
+        if sec in overrides and kv and kv.group(1) in overrides[sec]:
+            v = overrides[sec].pop(kv.group(1))
+            line = f"{kv.group(1)} = " + (f'"{v}"' if isinstance(v, str) else str(v))
+        out.append(line)
+    text = "\n".join(out) + "\n"
+    for sec, rest in overrides.items():
+        if rest:
+            add = "\n".join(f"{k} = " + (f'"{v}"' if isinstance(v, str) else str(v)) for k, v in rest.items())
+            text = re.sub(rf"(^\[{re.escape(sec)}\]\n)", lambda x: x.group(1) + add + "\n", text, count=1, flags=re.M)
+    return text
+
+
+def gtk_css(m):
+    d = {
+        "accent_color": m["primary"], "accent_bg_color": m["primary"], "accent_fg_color": m["on_primary"],
+        "destructive_color": m["error"], "destructive_bg_color": m["error_container"], "destructive_fg_color": m["on_error_container"],
+        "success_color": "#a9d4a0", "warning_color": "#efd68c", "error_color": m["error"],
+        "window_bg_color": m["surface"], "window_fg_color": m["on_surface"],
+        "view_bg_color": m["surface_container_low"], "view_fg_color": m["on_surface"],
+        "headerbar_bg_color": m["surface_container"], "headerbar_fg_color": m["on_surface"],
+        "headerbar_border_color": m["on_surface"], "headerbar_backdrop_color": m["surface"],
+        "headerbar_shade_color": "rgba(0, 0, 0, 0.36)",
+        "sidebar_bg_color": m["surface_container_low"], "sidebar_fg_color": m["on_surface"],
+        "sidebar_backdrop_color": m["surface"], "secondary_sidebar_bg_color": m["surface_container"],
+        "secondary_sidebar_fg_color": m["on_surface"],
+        "card_bg_color": m["surface_container"], "card_fg_color": m["on_surface"],
+        "dialog_bg_color": m["surface_container_high"], "dialog_fg_color": m["on_surface"],
+        "popover_bg_color": m["surface_container_high"], "popover_fg_color": m["on_surface"],
+        "thumbnail_bg_color": m["surface_container_high"], "thumbnail_fg_color": m["on_surface"],
+    }
+    body = "\n".join(f"@define-color {k} {v};" for k, v in d.items())
+    return "/* material-you: generated, do not edit */\n" + body + "\n"
+
+
+def icon_theme(primary):
+    h = hue(primary)
+    for limit, name in ((15, "Yaru-red"), (40, "Yaru"), (65, "Yaru-yellow"), (100, "Yaru-olive"), (150, "Yaru-sage"),
+                        (185, "Yaru-viridian"), (205, "Yaru-prussiangreen"), (250, "Yaru-blue"), (290, "Yaru-purple"),
+                        (335, "Yaru-magenta"), (361, "Yaru-red")):
+        if h < limit:
+            return name
+
+
+def main():
+    current = STATE / "background"
+    image = Path(sys.argv[1] if len(sys.argv) > 1 else os.path.realpath(current)).resolve()
+    if not image.is_file():
+        sys.exit(f"material-you: no such image: {image}")
+
+    m = scheme(image)
+    c = palette(m)
+
+    bgdir = THEME / "backgrounds"
+    bgdir.mkdir(parents=True, exist_ok=True)
+    # Images inside the live theme directory are deleted on theme switch, so keep a copy.
+    if str(image).startswith(str((STATE / "theme").resolve())) or str(image).startswith(str(bgdir)):
+        if not str(image).startswith(str(bgdir)):
+            for old in bgdir.iterdir():
+                old.unlink()
+            dest = bgdir / ("wallpaper" + image.suffix.lower())
+            shutil.copy2(image, dest)
+            image = dest
+    elif not any(bgdir.iterdir()):
+        shutil.copy2(image, bgdir / ("wallpaper" + image.suffix.lower()))
+
+    (THEME / "colors.toml").write_text(colors_toml(c, m))
+    (THEME / "shell.toml").write_text(shell_toml(c, m))
+    (THEME / "gtk.css").write_text(gtk_css(m))
+    (THEME / "icons.theme").write_text(icon_theme(m["primary"]) + "\n")
+
+    CACHE.mkdir(parents=True, exist_ok=True)
+    (CACHE / "last").write_text(str(image))
+
+    env = dict(os.environ, OMARCHY_THEME_SKIP_BACKGROUND="1")
+    subprocess.run(["omarchy", "theme", "set", "material-you"], env=env, check=True)
+    subprocess.run(["omarchy", "theme", "bg", "set", str(image)], check=False)
+
+
+if __name__ == "__main__":
+    main()

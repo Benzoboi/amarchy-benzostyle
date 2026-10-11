@@ -1,0 +1,64 @@
+{
+  "bar": {
+    "centerAnchor": "",
+    "layout": {
+      "left": [],
+      "center": [],
+      "right": [
+        {
+          "id": "omarchy.keyboard-layout"
+        },
+        {
+          "id": "omarchy.bluetooth"
+        },
+        {
+          "id": "omarchy.network"
+        },
+        {
+          "id": "omarchy.agents"
+        },
+        {
+          "id": "omarchy.tray"
+        },
+        {
+          "id": "omarchy.audio"
+        },
+        {
+          "id": "omarchy.monitor"
+        },
+        {
+          "id": "omarchy.power",
+          "showPercentage": false
+        },
+        {
+          "id": "omarchy.indicators"
+        },
+        {
+          "id": "omarchy.system-update"
+        },
+        {
+          "id": "omarchy.clock",
+          "format": "HH:mm  yyyy. MM. dd.",
+          "formatAlt": "dddd, MMMM d.",
+          "verticalFormat": "HH\n—\nmm"
+        },
+        {
+          "id": "omarchy.menu"
+        }
+      ]
+    },
+    "position": "bottom",
+    "transparent": false,
+    "id": "benzo.bar"
+  },
+  "idle": {
+    "lock": 300,
+    "screensaver": 150
+  },
+  "plugins": [
+    {
+      "id": "benzo.dock"
+    }
+  ],
+  "version": 1
+}
