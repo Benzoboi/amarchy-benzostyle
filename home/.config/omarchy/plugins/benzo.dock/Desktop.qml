@@ -110,6 +110,26 @@ Item {
     return out
   }
 
+  // the folder icon a dragged icon is over (it receives the drop), "" if none
+  property string dropFolder: ""
+
+  function folderAt(cell, exclude) {
+    for (var i = 0; i < files.count; i++) {
+      var name = files.get(i, "fileName")
+      if (exclude[name] || !files.get(i, "fileIsDir")) continue
+      var c = desk.cells[name]
+      if (c && c.c === cell.c && c.r === cell.r) return name
+    }
+    return ""
+  }
+
+  function pathOf(name) {
+    for (var i = 0; i < files.count; i++) {
+      if (files.get(i, "fileName") === name) return files.get(i, "filePath")
+    }
+    return ""
+  }
+
   function fileOp(argv) {
     Util.execArgv(["benzo-files"].concat(argv))
   }
@@ -150,6 +170,7 @@ Item {
     { label: "Alkalmazások", glyph: "󰀻", cmd: "omarchy-menu toggle apps" },
     { label: "Terminál megnyitása", glyph: "", cmd: "uwsm-app -- xdg-terminal-exec" },
     { label: "Fájlkezelő", glyph: "󰉋", cmd: "uwsm-app -- nautilus --new-window" },
+    { label: "Feladatkezelő", glyph: "󰍛", cmd: "uwsm-app -- missioncenter" },
     { separator: true },
     { label: "Új mappa", glyph: "󰉗", run: function() { desk.newFolder() } },
     { label: "Új szöveges dokumentum", glyph: "󰈙", run: function() { desk.newTextDocument() } },
@@ -736,6 +757,70 @@ Item {
         }
       }
 
+      // Where the windows of this screen are, so a dragged icon can tell when
+      // it reaches one: the desktop sits below them, so from there on the
+      // drag continues as a real Wayland drag that the window (a file manager,
+      // a browser, ...) receives.
+      property var windowRects: []
+      property bool nativeDrag: false
+
+      Process {
+        id: winProbe
+        command: ["sh", "-c", "hyprctl -j monitors; printf '\\n@@\\n'; hyprctl -j clients"]
+        stdout: StdioCollector {
+          onStreamFinished: {
+            try {
+              var parts = String(text).split("\n@@\n")
+              var mons = JSON.parse(parts[0]), clients = JSON.parse(parts[1])
+              var mon = mons.filter(function(m) { return m.name === deskWin.modelData.name })[0]
+              if (!mon) return
+              deskWin.windowRects = clients.filter(function(c) {
+                return c.mapped && !c.hidden && c.workspace && c.workspace.id === mon.activeWorkspace.id
+              }).map(function(c) {
+                return { x: c.at[0] - mon.x, y: c.at[1] - mon.y, w: c.size[0], h: c.size[1] }
+              })
+            } catch (e) {
+              deskWin.windowRects = []
+            }
+          }
+        }
+      }
+
+      function overWindow(x, y) {
+        return deskWin.windowRects.some(function(r) {
+          return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+        })
+      }
+
+      property Item nativeSource: null
+
+      Item {
+        id: outDrag
+        width: 1
+        height: 1
+        Drag.dragType: Drag.Automatic
+        Drag.supportedActions: Qt.MoveAction | Qt.CopyAction
+        Drag.proposedAction: Qt.MoveAction
+        Drag.onDragFinished: function(action) {
+          outDrag.Drag.active = false
+          deskWin.nativeDrag = false
+          if (deskWin.nativeSource) deskWin.nativeSource.enabled = true
+          deskWin.nativeSource = null
+        }
+      }
+
+      function startNativeDrag(paths, image, mouseArea) {
+        outDrag.Drag.mimeData = {
+          "text/uri-list": paths.map(function(p) { return "file://" + encodeURI(p) }).join("\r\n") + "\r\n"
+        }
+        outDrag.Drag.imageSource = image
+        deskWin.nativeDrag = true
+        deskWin.nativeSource = mouseArea
+        // the icon's own drag ends here; the system drag takes over
+        mouseArea.enabled = false
+        Qt.callLater(function() { outDrag.Drag.active = true })
+      }
+
       // ---- icons ----
 
       Repeater {
@@ -765,6 +850,21 @@ Item {
             if (!dragging) return
             deskWin.overDock = y + iconImage.y + iconImage.height / 2 >= deskWin.dockTop
             if (desk.groupDrag) desk.groupDy = y - (desk.margin + cell.r * desk.cellH)
+            icon.updateDropTarget()
+          }
+
+          // a folder icon under the dragged one (not one of the dragged ones)
+          function updateDropTarget() {
+            var exclude = {}
+            if (desk.groupDrag) exclude = desk.selection
+            else exclude[icon.fileName] = true
+            desk.dropFolder = deskWin.overDock ? "" : desk.folderAt(desk.cellAt(icon.x, icon.y), exclude)
+
+            // reached a window: hand the drag over to the system
+            if (!deskWin.nativeDrag && deskWin.overWindow(icon.x + iconMouse.mouseX, icon.y + iconMouse.mouseY)) {
+              var paths = desk.groupDrag ? desk.selectedItems().map(function(it) { return it.path }) : [icon.filePath]
+              deskWin.startNativeDrag(paths, iconImage.source, iconMouse)
+            }
           }
           width: desk.cellW - 6
           height: desk.cellH - 6
@@ -776,7 +876,11 @@ Item {
             x: icon.followsGroup ? desk.groupDx : 0
             y: icon.followsGroup ? desk.groupDy : 0
           }
-          onXChanged: if (dragging && desk.groupDrag) desk.groupDx = x - (desk.margin + cell.c * desk.cellW)
+          onXChanged: {
+            if (!dragging) return
+            if (desk.groupDrag) desk.groupDx = x - (desk.margin + cell.c * desk.cellW)
+            icon.updateDropTarget()
+          }
 
           Behavior on x {
             enabled: !icon.dragging && !(desk.groupSettling && icon.isSelected)
@@ -802,8 +906,9 @@ Item {
           Rectangle {
             anchors.fill: parent
             radius: 10
-            color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b,
-              icon.isSelected ? 0.22 : iconMouse.containsMouse ? 0.12 : 0)
+            color: desk.dropFolder === icon.fileName ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.35)
+              : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b,
+                icon.isSelected ? 0.22 : iconMouse.containsMouse ? 0.12 : 0)
             border.width: icon.isSelected ? 1 : 0
             border.color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.35)
 
@@ -920,6 +1025,8 @@ Item {
 
             drag.onActiveChanged: {
               if (drag.active) {
+                winProbe.running = false
+                winProbe.running = true
                 // dragging an unselected icon selects just that one
                 if (!icon.isSelected) desk.selectOnly([icon.fileName])
                 desk.groupDx = 0
@@ -932,7 +1039,15 @@ Item {
               desk.groupDrag = false
               icon.dragging = false
               deskWin.overDock = false
-              if (icon.y + iconImage.y + iconImage.height / 2 >= deskWin.dockTop) {
+              var into = desk.dropFolder
+              desk.dropFolder = ""
+              if (deskWin.nativeDrag) {
+                // handed over to a system drag: the icons stay where they were
+              } else if (into) {
+                // dropped on a folder icon: the file (or the whole selection) goes in
+                var paths = group ? desk.selectedItems().map(function(it) { return it.path }) : [icon.filePath]
+                desk.fileOp(["drop", desk.pathOf(into)].concat(paths))
+              } else if (icon.y + iconImage.y + iconImage.height / 2 >= deskWin.dockTop) {
                 if (group) desk.selectedItems().forEach(function(it) { desk.pin(it.name, it.path, it.isDir) })
                 else desk.pin(icon.fileName, icon.filePath, icon.fileIsDir)
               } else if (group) {

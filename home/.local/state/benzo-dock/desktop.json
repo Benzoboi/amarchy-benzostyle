@@ -3,6 +3,10 @@
     "c": 0,
     "r": 0
   },
+  "Játékok": {
+    "c": 1,
+    "r": 3
+  },
   "ai.storyteller.photocraft.desktop": {
     "c": 0,
     "r": 6
@@ -30,6 +34,10 @@
   "org.gnome.Nautilus.desktop": {
     "c": 0,
     "r": 8
+  },
+  "org.vinegarhq.Sober.desktop": {
+    "c": 1,
+    "r": 2
   },
   "spotify.desktop": {
     "c": 0,
