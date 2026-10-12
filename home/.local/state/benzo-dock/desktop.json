@@ -23,10 +23,6 @@
     "c": 0,
     "r": 5
   },
-  "org.gnome.Nautilus.desktop": {
-    "c": 0,
-    "r": 8
-  },
   "spotify.desktop": {
     "c": 0,
     "r": 3
@@ -34,5 +30,13 @@
   "steam.desktop": {
     "c": 0,
     "r": 4
+  },
+  "tlauncher.desktop": {
+    "c": 1,
+    "r": 0
+  },
+  "org.gnome.Nautilus.desktop": {
+    "c": 0,
+    "r": 8
   }
 }

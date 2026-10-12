@@ -87,6 +87,74 @@ hl.on("workspace.special_active", function(ws, mon)
   end
 end)
 
+-- Never lose a title bar off the top of the screen (like Windows): new windows
+-- are fitted into the free area of their monitor (shrunk if they are too big),
+-- and after a drag the title bar is pulled back below the top edge, with at
+-- least 160px of it (the buttons) left on screen sideways. Maximized and
+-- minimized windows are left alone.
+local TITLE = 34 -- title bar height (hyprbars bar_height)
+
+local function work_area(m)
+  local r = m.reserved
+  return {
+    x = m.x + r.left,
+    y = m.y + r.top,
+    w = m.width - r.left - r.right,
+    h = m.height - r.top - r.bottom,
+  }
+end
+
+local function keep_title_visible(w, whole)
+  if w == nil or not w.mapped or not w.floating or w.fullscreen ~= 0 or w.monitor == nil then
+    return
+  end
+  if w.workspace ~= nil and (w.workspace.name or ""):sub(1, 8) == "special:" then
+    return
+  end
+  local m = w.monitor
+  local x, y, sw, sh = w.at.x, w.at.y, w.size.x, w.size.y
+  -- winsnap's maximize covers the whole monitor on purpose
+  if sw >= m.width - 2 and x <= m.x + 2 then
+    return
+  end
+  local a = work_area(m)
+  local nx, ny, nw, nh = x, y, sw, sh
+  if whole then
+    nw = math.min(sw, a.w - 2)
+    nh = math.min(sh, a.h - TITLE - 2)
+    nx = math.max(a.x + 1, math.min(x, a.x + a.w - nw - 1))
+    ny = math.max(a.y + TITLE + 1, math.min(y, a.y + a.h - nh - 1))
+  else
+    if y - TITLE < a.y then
+      ny = a.y + TITLE + 1
+    end
+    nx = math.max(a.x - sw + 160, math.min(x, a.x + a.w - 160))
+  end
+  local target = "address:" .. w.address
+  if nw ~= sw or nh ~= sh then
+    hl.dispatch(hl.dsp.window.resize({ x = nw, y = nh, window = target }))
+  end
+  if nx ~= x or ny ~= y then
+    hl.dispatch(hl.dsp.window.move({ x = nx, y = ny, window = target }))
+  end
+end
+
+hl.on("window.open", function(w)
+  local address = w.address
+  for _, delay in ipairs({ 150, 600, 1500 }) do
+    hl.timer(function()
+      keep_title_visible(hl.get_window("address:" .. address), true)
+    end, { timeout = delay, type = "oneshot" })
+  end
+end)
+
+-- after dragging a window (left button released)
+hl.bind("mouse:272", function()
+  hl.timer(function()
+    keep_title_visible(hl.get_active_window(), false)
+  end, { timeout = 120, type = "oneshot" })
+end, { release = true, non_consuming = true })
+
 -- Clicking a window brings it to the front, even when it already had focus.
 -- The click still reaches the app (non_consuming); raise once it has landed.
 hl.bind("mouse:272", function()
