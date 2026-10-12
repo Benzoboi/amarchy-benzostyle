@@ -28,8 +28,7 @@ if hl.plugin.hyprbars ~= nil then
   local close = c.m3_error or c.red or "rgb(f7768e)"
   -- Maximize/restore: Windows-style via winsnap when it is loaded.
   -- {address} is replaced by hyprbars with the window the button belongs to.
-  local maximize = hl.plugin.winsnap ~= nil and "hyprctl repl 'hl.plugin.winsnap.toggle_maximize(\"{address}\")'"
-    or "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", window = \"address:{address}\" })'"
+  local maximize = "hyprctl repl 'benzo_maximize(\"{address}\")'"
 
   hl.config({
     plugin = {

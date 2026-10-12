@@ -60,6 +60,35 @@ end
 
 benzo_is_game = is_game -- used by window-memory.lua
 
+-- The title-bar maximize button: float the window first if it is tiled
+-- (winsnap only maximizes floating windows), then toggle maximize.
+function benzo_maximize(address)
+  local w = hl.get_window("address:" .. address)
+  if w == nil then
+    return
+  end
+  if not w.floating then
+    hl.dispatch(hl.dsp.window.float({ action = "on", window = "address:" .. address }))
+    w = hl.get_window("address:" .. address)
+    if w == nil then
+      return
+    end
+  end
+  if hl.plugin.winsnap == nil then
+    hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", window = "address:" .. address }))
+    return
+  end
+  -- decide by the real size, not winsnap's state (which can be stale after the
+  -- window was tiled): if it already fills the monitor, restore it; else maximize.
+  local m = w.monitor
+  local maximized = m ~= nil and w.size.x >= m.width - 4 and w.size.y >= m.height - 40
+  if maximized then
+    hl.plugin.winsnap.toggle_maximize(address)
+  else
+    hl.plugin.winsnap.snap_window(address, "max")
+  end
+end
+
 -- Everything floats. If a window ever ends up tiled (then the title-bar
 -- maximize/snap buttons don't work - winsnap only acts on floating windows),
 -- put it back to floating as soon as it is touched.
