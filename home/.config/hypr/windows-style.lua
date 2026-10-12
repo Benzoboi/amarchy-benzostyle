@@ -338,8 +338,13 @@ local function keep_title_visible(w, whole)
   end
   local m = w.monitor
   local x, y, sw, sh = w.at.x, w.at.y, w.size.x, w.size.y
-  -- winsnap's maximize covers the whole monitor on purpose
+  -- A maximalizált ablak a teljes monitort fedi (ez szándékos) - békén hagyjuk,
+  -- de a címsora sosem lóghat ki a képernyő teteje fölé (a CSD-árnyék negatívba
+  -- viheti y-t), ezért azt az egy esetet még visszahúzzuk.
   if sw >= m.width - 2 and x <= m.x + 2 then
+    if y < m.y then
+      hl.dispatch(hl.dsp.window.move({ x = x, y = m.y, exact = true, window = "address:" .. w.address }))
+    end
     return
   end
   local a = work_area(m)
