@@ -471,17 +471,18 @@ Item {
     { type: "calendar", label: "Naptár", glyph: "󰃭" },
     { type: "notes", label: "Jegyzet", glyph: "󰎚" },
     { type: "claude", label: "Claude asszisztens", glyph: "✳" },
-    { type: "smb", label: "Hálózati hely (Samba)", glyph: "󰒍" }
+    { type: "smb", label: "Hálózati hely (Samba)", glyph: "󰒍" },
+    { type: "search", label: "Google keresés", glyph: "󰍉" }
   ]
   readonly property var widgetFiles: ({
     media: "MediaWidget.qml", clock: "ClockWidget.qml", discord: "DiscordWidget.qml", nordvpn: "NordVpnWidget.qml",
     weather: "WeatherWidget.qml", system: "SystemWidget.qml", calendar: "CalendarWidget.qml", notes: "NotesWidget.qml",
-    claude: "ClaudeWidget.qml", smb: "NetworkWidget.qml"
+    claude: "ClaudeWidget.qml", smb: "NetworkWidget.qml", search: "SearchWidget.qml"
   })
   readonly property var widgetMinCells: ({ media: [3, 2], clock: [2, 1], discord: [3, 3], nordvpn: [3, 2],
-    weather: [3, 2], system: [3, 2], calendar: [3, 3], notes: [2, 2], claude: [3, 3], smb: [3, 3] })
+    weather: [3, 2], system: [3, 2], calendar: [3, 3], notes: [2, 2], claude: [3, 3], smb: [3, 3], search: [3, 1] })
   readonly property var widgetDefaultCells: ({ media: [4, 2], clock: [3, 1], discord: [3, 4], nordvpn: [3, 3],
-    weather: [3, 2], system: [3, 2], calendar: [3, 3], notes: [3, 3], claude: [4, 5], smb: [4, 4] })
+    weather: [3, 2], system: [3, 2], calendar: [3, 3], notes: [3, 3], claude: [4, 5], smb: [4, 4], search: [4, 2] })
 
   property var widgets: []
 
