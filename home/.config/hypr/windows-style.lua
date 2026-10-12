@@ -60,8 +60,19 @@ end
 
 benzo_is_game = is_game -- used by window-memory.lua
 
+-- Everything floats. If a window ever ends up tiled (then the title-bar
+-- maximize/snap buttons don't work - winsnap only acts on floating windows),
+-- put it back to floating as soon as it is touched.
+local function ensure_floating(w)
+  if w ~= nil and w.mapped and not w.floating and w.fullscreen == 0
+    and not (w.workspace ~= nil and (w.workspace.name or ""):sub(1, 8) == "special:") then
+    hl.dispatch(hl.dsp.window.float({ action = "on", window = "address:" .. w.address }))
+  end
+end
+
 hl.on("window.active", function(w)
   hl.config({ cursor = { no_warps = not is_game(w) } })
+  ensure_floating(w)
 end)
 -- and right away (a config reload while playing)
 hl.config({ cursor = { no_warps = not is_game(hl.get_active_window()) } })
