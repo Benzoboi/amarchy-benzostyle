@@ -58,6 +58,8 @@ local function is_game(w)
   return false
 end
 
+benzo_is_game = is_game -- used by window-memory.lua
+
 hl.on("window.active", function(w)
   hl.config({ cursor = { no_warps = not is_game(w) } })
 end)
@@ -242,10 +244,10 @@ local function keep_title_visible(w, whole)
   end
   local target = "address:" .. w.address
   if nw ~= sw or nh ~= sh then
-    hl.dispatch(hl.dsp.window.resize({ x = nw, y = nh, window = target }))
+    hl.dispatch(hl.dsp.window.resize({ x = nw, y = nh, exact = true, window = target }))
   end
   if nx ~= x or ny ~= y then
-    hl.dispatch(hl.dsp.window.move({ x = nx, y = ny, window = target }))
+    hl.dispatch(hl.dsp.window.move({ x = nx, y = ny, exact = true, window = target }))
   end
 end
 

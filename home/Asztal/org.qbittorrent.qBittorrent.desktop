@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=qBittorrent
+Icon=org.qbittorrent.qBittorrent
+Exec=gtk-launch org.qbittorrent.qBittorrent

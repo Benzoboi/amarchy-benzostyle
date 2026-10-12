@@ -17,6 +17,7 @@ files=(
   .config/hypr/gpu.lua
   .config/hypr/titlebars.lua
   .config/hypr/windows-style.lua
+  .config/hypr/window-memory.lua
   .config/hypr/winsnap.lua
   .config/hypr/alttab.lua
   .config/hypr/windows-keys.lua
