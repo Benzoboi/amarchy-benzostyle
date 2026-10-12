@@ -18,7 +18,7 @@ import "WidgetGrid.js" as WidgetGrid
 //    opens together (right click on it acts on all); Delete, F2, Enter,
 //    Ctrl+A, Ctrl+C, Ctrl+V
 //  - folders can be colored (right click on a folder)
-//  - widgets (MediaWidget, ClockWidget, DiscordWidget, NordVpnWidget): "Widget hozzáadása" in the
+//  - widgets (media, clock, Discord, NordVPN, weather, system, calendar, notes): "Widget hozzáadása" in the
 //    desktop menu; drag to move, corner grip to resize (both snap to the icon
 //    grid and never overlap another widget), right click to remove; kept in
 //    widgets.json
@@ -434,11 +434,20 @@ Item {
     { type: "media", label: "Zenelejátszó (Spotify)", glyph: "󰎆" },
     { type: "clock", label: "Óra", glyph: "󰥔" },
     { type: "discord", label: "Discord szerver", glyph: "󰙯" },
-    { type: "nordvpn", label: "NordVPN", glyph: "󰖂" }
+    { type: "nordvpn", label: "NordVPN", glyph: "󰖂" },
+    { type: "weather", label: "Időjárás", glyph: "󰖐" },
+    { type: "system", label: "Gépterhelés", glyph: "󰍛" },
+    { type: "calendar", label: "Naptár", glyph: "󰃭" },
+    { type: "notes", label: "Jegyzet", glyph: "󰎚" }
   ]
-  readonly property var widgetFiles: ({ media: "MediaWidget.qml", clock: "ClockWidget.qml", discord: "DiscordWidget.qml", nordvpn: "NordVpnWidget.qml" })
-  readonly property var widgetMinCells: ({ media: [3, 2], clock: [2, 1], discord: [3, 3], nordvpn: [3, 2] })
-  readonly property var widgetDefaultCells: ({ media: [4, 2], clock: [3, 1], discord: [3, 4], nordvpn: [3, 3] })
+  readonly property var widgetFiles: ({
+    media: "MediaWidget.qml", clock: "ClockWidget.qml", discord: "DiscordWidget.qml", nordvpn: "NordVpnWidget.qml",
+    weather: "WeatherWidget.qml", system: "SystemWidget.qml", calendar: "CalendarWidget.qml", notes: "NotesWidget.qml"
+  })
+  readonly property var widgetMinCells: ({ media: [3, 2], clock: [2, 1], discord: [3, 3], nordvpn: [3, 2],
+    weather: [3, 2], system: [3, 2], calendar: [3, 3], notes: [2, 2] })
+  readonly property var widgetDefaultCells: ({ media: [4, 2], clock: [3, 1], discord: [3, 4], nordvpn: [3, 3],
+    weather: [3, 2], system: [3, 2], calendar: [3, 3], notes: [3, 3] })
 
   property var widgets: []
 
@@ -996,6 +1005,7 @@ Item {
             onLoaded: {
               if ("widgetConfig" in item) item.widgetConfig = Qt.binding(function() { return widget.w.config || {} })
               if ("saveConfig" in item) item.saveConfig = function(config) { desk.setWidgetConfig(widget.w.id, config) }
+              if ("widgetId" in item) item.widgetId = Qt.binding(function() { return widget.w.id })
             }
           }
 

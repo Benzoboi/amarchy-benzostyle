@@ -5,6 +5,7 @@
 --   Win+E              file manager
 --   Ctrl+Shift+Esc     task manager (Mission Center)
 --   Win+Tab            task view
+--   Win+N              notifications + calendar
 
 -- Win tapped alone: Hyprland fires this on release only when no other key
 -- was pressed with it, so Win+<key> shortcuts keep working.
@@ -24,3 +25,7 @@ o.bind("CTRL + SHIFT + ESCAPE", "Task manager", "uwsm-app -- missioncenter")
 -- Win+Tab: Task View (windows of this desktop, all desktops)
 hl.unbind("SUPER + TAB")
 o.bind("SUPER + TAB", "Task view", "omarchy-shell -q benzodock taskView")
+
+-- Win+N: notifications and the calendar, like the Windows 11 notification center
+hl.unbind("SUPER + N")
+o.bind("SUPER + N", "Notification center", "omarchy-shell notifications showHistory; omarchy-shell omarchy.clock open")

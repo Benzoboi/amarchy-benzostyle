@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Sober
+Icon=org.vinegarhq.Sober
+Exec=gtk-launch org.vinegarhq.Sober

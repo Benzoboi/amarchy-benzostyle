@@ -62,6 +62,7 @@ dirs=(
   .config/omarchy/plugins/benzo.bar    # corner tray bar (clone of omarchy.bar)
   .config/omarchy/themes/material-you  # generated Material You theme
   .config/omarchy/backgrounds          # own wallpapers
+  .local/state/benzo-dock/notes        # note widgets' text
   .config/omarchy/plugins/benzo.taskbar # first taskbar attempt (disabled, replaced by benzo.dock)
   .config/ghostty                      # terminal settings
 )
