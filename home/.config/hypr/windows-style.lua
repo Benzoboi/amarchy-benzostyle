@@ -155,6 +155,16 @@ hl.on("window.active", raise)
 -- focus came from "no window".
 local focus_from_nothing = false
 local minimizing_all = false
+
+-- While we minimize or restore a window ourselves, Hyprland hands the focus
+-- around (sometimes to another minimized window), which would make the guard
+-- below drag that one back onto the screen. minimize-anim.lua pauses it.
+function benzo_suppress_restore(ms)
+  minimizing_all = true
+  hl.timer(function()
+    minimizing_all = false
+  end, { timeout = ms or 500, type = "oneshot" })
+end
 local last_active = nil
 hl.on("window.active", function(w)
   focus_from_nothing = last_active == nil

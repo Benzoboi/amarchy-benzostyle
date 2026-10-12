@@ -321,11 +321,19 @@ Item {
     return "hyprctl repl " + Util.shellQuote(call)
   }
 
-  function activate(toplevel) {
+  // the workspace shown on that screen right now (the window comes back there,
+  // like Windows restores it on the screen its taskbar button is on)
+  function workspaceOn(screenName) {
+    var mon = root.monitorNamed(screenName)
+    if (mon && mon.activeWorkspace) return String(mon.activeWorkspace.id)
+    return Hyprland.focusedWorkspace ? String(Hyprland.focusedWorkspace.id) : "1"
+  }
+
+  function activate(toplevel, screenName) {
     var target = "\"" + root.windowSelector(toplevel) + "\""
     var address = root.normAddress(toplevel.address)
     if (root.isMinimized(toplevel)) {
-      var ws = Hyprland.focusedWorkspace ? String(Hyprland.focusedWorkspace.id) : "1"
+      var ws = root.workspaceOn(screenName)
       Util.execDetached(root.luaCall("benzo_restore(\"" + address + "\", \"" + ws + "\")"))
     } else if (toplevel.activated) {
       Util.execDetached(root.luaCall("benzo_minimize(\"" + address + "\")"))
@@ -348,16 +356,16 @@ Item {
     }
   }
 
-  function activatePin(pin) {
+  function activatePin(pin, screenName) {
     var windows = root.windowsFor(pin)
     if (windows.length === 0) {
       root.launchPin(pin)
       return
     }
     for (var i = 0; i < windows.length; i++) {
-      if (windows[i].activated && !root.isMinimized(windows[i])) return root.activate(windows[i])
+      if (windows[i].activated && !root.isMinimized(windows[i])) return root.activate(windows[i], screenName)
     }
-    root.activate(windows[0])
+    root.activate(windows[0], screenName)
   }
 
   function launchPin(pin) {
@@ -1080,7 +1088,7 @@ Item {
               focused: windows.some(function(w) { return w.activated && !root.isMinimized(w) })
               dimmed: running && windows.every(function(w) { return root.isMinimized(w) })
               onHoveredChanged: dock.hoverIcon(pinIcon, windows, hovered)
-              onLeftClicked: { dock.closeMenu(); dock.previewOpen = false; root.activatePin(modelData) }
+              onLeftClicked: { dock.closeMenu(); dock.previewOpen = false; root.activatePin(modelData, dock.modelData.name) }
               onMiddleClicked: windows.forEach(function(w) { root.close(w) })
               onRightClicked: {
                 var pin = modelData
@@ -1113,7 +1121,7 @@ Item {
               focused: modelData.activated && !root.isMinimized(modelData)
               dimmed: root.isMinimized(modelData)
               onHoveredChanged: dock.hoverIcon(windowIcon, [modelData], hovered)
-              onLeftClicked: { dock.closeMenu(); dock.previewOpen = false; root.activate(modelData) }
+              onLeftClicked: { dock.closeMenu(); dock.previewOpen = false; root.activate(modelData, dock.modelData.name) }
               onMiddleClicked: root.close(modelData)
               onRightClicked: {
                 var launch = root.launcherFor(modelData)

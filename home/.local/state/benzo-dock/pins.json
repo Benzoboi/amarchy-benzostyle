@@ -1,5 +1,10 @@
 [
   {
+    "id": "discord",
+    "pattern": "^discord$",
+    "flags": ""
+  },
+  {
     "id": "foot",
     "pattern": "^foot(client)?$",
     "flags": ""
@@ -7,11 +12,6 @@
   {
     "id": "org.gnome.Nautilus",
     "pattern": "^org\\.gnome\\.Nautilus$",
-    "flags": ""
-  },
-  {
-    "id": "discord",
-    "pattern": "^discord$",
     "flags": ""
   },
   {

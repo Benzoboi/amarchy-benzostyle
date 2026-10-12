@@ -20,6 +20,7 @@ files=(
   .config/hypr/window-memory.lua
   .config/hypr/gestures.lua
   .config/hypr/minimize-anim.lua
+  .config/hypr/drag-restore.lua
   .config/hypr/winsnap.lua
   .config/hypr/alttab.lua
   .config/hypr/windows-keys.lua

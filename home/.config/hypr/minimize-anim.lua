@@ -9,6 +9,7 @@
 
 local SHRINK_MS = 160 -- how long the shrink runs before the window is parked
 local GROW_MS = 20 -- the small rectangle is on screen this long before growing
+local HIDE_MS = 220 -- wait for it to be off the screen before resizing it back
 local DOCK_H = 60 -- dock strip at the bottom
 
 local geom = {} -- address -> { x, y, w, h }
@@ -44,6 +45,7 @@ function benzo_minimize(address)
   if w.workspace ~= nil and w.workspace.name == "special:minimized" then
     return
   end
+  benzo_suppress_restore(SHRINK_MS + 400)
   local park = function()
     hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = target(address) }))
   end
@@ -55,10 +57,15 @@ function benzo_minimize(address)
   set_geom(address, dock_rect(w))
   hl.timer(function()
     park()
-    local g = geom[address]
-    if g ~= nil then -- back to its real size while it is hidden
-      set_geom(address, g.x, g.y, g.w, g.h)
-    end
+    -- Only put the real size back once the window is off the screen, otherwise
+    -- it visibly snaps back to full size before disappearing.
+    hl.timer(function()
+      local g = geom[address]
+      local p = hl.get_window(target(address))
+      if g ~= nil and p ~= nil and p.workspace ~= nil and p.workspace.name == "special:minimized" then
+        set_geom(address, g.x, g.y, g.w, g.h)
+      end
+    end, { timeout = HIDE_MS, type = "oneshot" })
   end, { timeout = SHRINK_MS, type = "oneshot" })
 end
 
@@ -67,6 +74,7 @@ function benzo_restore(address, workspace)
   if w == nil then
     return
   end
+  benzo_suppress_restore(500)
   local mon = hl.get_active_monitor()
   workspace = workspace or (mon ~= nil and mon.active_workspace ~= nil and tostring(mon.active_workspace.id)) or "1"
   local g = geom[address]
