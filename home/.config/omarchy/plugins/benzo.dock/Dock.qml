@@ -246,6 +246,37 @@ Item {
   // it was on before is remembered.
   property var lastMonitor: ({}) // address -> screen name while it was visible
 
+  // Windows that asked for attention (Hyprland "urgent"): their dock icon gets
+  // an orange badge until you look at them, like a flashing taskbar button.
+  property var urgent: ({}) // address -> true
+
+  function markUrgent(address, on) {
+    var key = root.normAddress(address)
+    if (!key) return
+    var next = {}
+    for (var k in root.urgent) next[k] = true
+    if (on) next[key] = true
+    else delete next[key]
+    root.urgent = next
+  }
+
+  function isUrgent(toplevel) {
+    return !!root.urgent[root.normAddress(toplevel.address)]
+  }
+
+  function anyUrgent(list) {
+    return list.some(function(w) { return root.isUrgent(w) })
+  }
+
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (event.name === "urgent") root.markUrgent(event.data, true)
+      else if (event.name === "activewindowv2") root.markUrgent(event.data, false)
+      else if (event.name === "closewindow") root.markUrgent(event.data, false)
+    }
+  }
+
   function monitorOf(toplevel) {
     var name = toplevel.monitor ? toplevel.monitor.name : ""
     var key = root.normAddress(toplevel.address)
@@ -1040,6 +1071,8 @@ Item {
               label: root.pinName(modelData)
               source: root.pinIcon(modelData)
               running: windows.length > 0
+              badge: windows.length
+              urgent: root.anyUrgent(windows)
               focused: windows.some(function(w) { return w.activated && !root.isMinimized(w) })
               dimmed: running && windows.every(function(w) { return root.isMinimized(w) })
               onHoveredChanged: dock.hoverIcon(pinIcon, windows, hovered)
@@ -1072,6 +1105,7 @@ Item {
               label: modelData.title || root.appId(modelData)
               source: root.iconFor(modelData)
               running: true
+              urgent: root.isUrgent(modelData)
               focused: modelData.activated && !root.isMinimized(modelData)
               dimmed: root.isMinimized(modelData)
               onHoveredChanged: dock.hoverIcon(windowIcon, [modelData], hovered)
@@ -1325,6 +1359,8 @@ Item {
     property alias source: image.source
     property string label: ""
     property bool running: false
+    property int badge: 1 // how many windows the app has (2+ shows a count)
+    property bool urgent: false
     property bool focused: false
     property bool dimmed: false
     property bool menuOpen: false
@@ -1382,11 +1418,42 @@ Item {
       width: icon.focused ? 10 : 4
       height: 3
       radius: 1.5
-      color: Color.foreground
+      color: icon.urgent ? "#ff8c00" : Color.foreground
       opacity: icon.focused ? 0.95 : 0.5
 
       Behavior on width {
         NumberAnimation { duration: 140 }
+      }
+    }
+
+    // Number of windows of the app (2+), like Windows' stacked taskbar button.
+    Rectangle {
+      visible: icon.badge > 1 || icon.urgent
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.margins: -4
+      width: Math.max(14, count.implicitWidth + 8)
+      height: 14
+      radius: 7
+      color: icon.urgent ? "#ff8c00" : Color.accent
+      border.width: 2
+      border.color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, 0.95)
+
+      SequentialAnimation on scale {
+        running: icon.urgent
+        loops: Animation.Infinite
+        NumberAnimation { to: 1.18; duration: 500; easing.type: Easing.InOutQuad }
+        NumberAnimation { to: 1.0; duration: 500; easing.type: Easing.InOutQuad }
+      }
+
+      Text {
+        id: count
+        anchors.centerIn: parent
+        text: icon.urgent && icon.badge < 2 ? "!" : icon.badge
+        color: icon.urgent ? "white" : Color.background
+        font.family: Style.font.family
+        font.pixelSize: 9
+        font.weight: Font.DemiBold
       }
     }
 
