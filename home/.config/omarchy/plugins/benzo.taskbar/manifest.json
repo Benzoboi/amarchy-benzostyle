@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "benzo.taskbar",
+  "name": "Taskbar",
+  "version": "1.0.0",
+  "author": "benzo",
+  "description": "Windows-style taskbar: open windows, click to focus/minimize/restore",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Taskbar.qml"
+  },
+  "barWidget": {
+    "displayName": "Taskbar",
+    "description": "Open windows, click to focus/minimize/restore",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

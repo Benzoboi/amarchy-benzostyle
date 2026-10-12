@@ -33,6 +33,7 @@ files=(
   .config/gtk-4.0/settings.ini
   .config/mimeapps.list
   .config/user-dirs.dirs
+  .config/xdg-terminals.list               # Ghostty is the default terminal
   .config/systemd/user/material-you-watch.service
   # scripts
   .local/bin/material-you
@@ -53,6 +54,8 @@ dirs=(
   .config/omarchy/plugins/benzo.bar    # corner tray bar (clone of omarchy.bar)
   .config/omarchy/themes/material-you  # generated Material You theme
   .config/omarchy/backgrounds          # own wallpapers
+  .config/omarchy/plugins/benzo.taskbar # first taskbar attempt (disabled, replaced by benzo.dock)
+  .config/ghostty                      # terminal settings
 )
 
 rm -rf "$REPO/home"
