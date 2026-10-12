@@ -34,6 +34,9 @@ plugint, beállítja a GTK-témát, az ikonokat, a Material You témát és a
 NordVPN-t. Kézzel kell utána:
 - TLauncher: a `.deb` újratelepítése (a program maga nincs a tárolóban)
 - `nordvpn login`, és bejelentkezés a `claude` parancsba (Claude widget)
+- Steam → CS2 → Tulajdonságok → Indítási beállítások:
+  `SDL_VIDEO_DRIVER=wayland gamemoderun %command%` (natív Wayland: X11-módban
+  a játékban nem mozdul a nézet az egérrel; GameMode)
 - a hálózati hely widget jelszava (a kulcstartóban van, nem a tárolóban)
 - a saját fájlok (képek, dokumentumok az Asztalon): ezek nincsenek benne
 
