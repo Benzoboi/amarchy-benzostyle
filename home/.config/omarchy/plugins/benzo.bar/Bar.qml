@@ -557,7 +557,9 @@ Item {
   // (Windows-style system tray); the rest of the strip is transparent and
   // click-through, so the dock in the middle stays usable.
   readonly property bool corner: position === "bottom"
-  readonly property int cornerGap: Style.space(5)
+  // same size and spacing as benzo.dock's power tray in the bottom-left corner
+  readonly property int cornerGap: 6
+  readonly property int cornerPillHeight: 34
 
   // benzo: true when a window on the screen's active workspace covers the whole
   // screen (maximized or fullscreen); the corner bar then gets out of the way.
@@ -1289,7 +1291,7 @@ Item {
     }
 
     implicitWidth: root.vertical ? root.barSize : 0
-    implicitHeight: root.vertical ? 0 : root.barSize + (root.corner ? root.cornerGap * 2 : 0)
+    implicitHeight: root.vertical ? 0 : root.corner ? root.cornerPillHeight + root.cornerGap : root.barSize
     color: root.transparent || root.corner ? "transparent" : root.background
 
     property Item cornerPill: null
@@ -1414,11 +1416,12 @@ Item {
           id: pill
           anchors.right: parent.right
           anchors.rightMargin: root.cornerGap
-          anchors.verticalCenter: parent.verticalCenter
+          anchors.bottom: parent.bottom
+          anchors.bottomMargin: root.cornerGap
           width: cornerModules.implicitWidth + quickButton.implicitWidth + Style.space(28)
-          height: root.barSize
+          height: root.cornerPillHeight
           radius: height / 2
-          color: root.transparent ? "transparent" : root.background
+          color: root.transparent ? "transparent" : Qt.rgba(Color.background.r, Color.background.g, Color.background.b, 0.92)
           border.width: 1
           border.color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.12)
 
