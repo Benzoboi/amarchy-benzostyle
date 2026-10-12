@@ -320,6 +320,26 @@ local function work_area(m)
   }
 end
 
+-- How much of a window's top must stay on screen: the height of its grabbable
+-- top decoration. For ordinary apps that is our hyprbars title bar (~34px, sits
+-- above the window); for apps that draw their own title bar inside the window
+-- (browsers, file managers, GTK/GNOME apps) it is ~0, so they may go right up
+-- to the top edge. winsnap reports this for EVERY window (no per-app list);
+-- until the plugin is reloaded at the next login we fall back to a small list.
+local function top_decoration(w)
+  if hl.plugin.winsnap ~= nil and hl.plugin.winsnap.deco_top ~= nil then
+    local t = hl.plugin.winsnap.deco_top(w.address)
+    if t ~= nil then
+      return math.max(0, math.floor(t + 0.5))
+    end
+  end
+  local c = (w.class or ""):lower()
+  local csd = c:find("brave") or c:find("chromium") or c:find("google%-chrome")
+    or c:find("^chrome") or c:find("nautilus") or c:find("^org%.gnome%.")
+    or c:find("thunar") or c:find("nemo") or c:find("dolphin")
+  return csd and 0 or TITLE
+end
+
 local function keep_title_visible(w, whole)
   if w == nil or not w.mapped or not w.floating or w.fullscreen ~= 0 or w.monitor == nil then
     return
@@ -329,6 +349,9 @@ local function keep_title_visible(w, whole)
   end
   local m = w.monitor
   local x, y, sw, sh = w.at.x, w.at.y, w.size.x, w.size.y
+  -- how much of the top must stay on screen (hyprbars bar height, or ~0 for
+  -- apps that draw their own title bar); general, no per-app list
+  local bar = top_decoration(w)
   -- A maximalizált ablak a teljes monitort fedi (ez szándékos) - békén hagyjuk,
   -- de a címsora sosem lóghat ki a képernyő teteje fölé (a CSD-árnyék negatívba
   -- viheti y-t), ezért azt az egy esetet még visszahúzzuk.
@@ -342,12 +365,12 @@ local function keep_title_visible(w, whole)
   local nx, ny, nw, nh = x, y, sw, sh
   if whole then
     nw = math.min(sw, a.w - 2)
-    nh = math.min(sh, a.h - TITLE - 2)
+    nh = math.min(sh, a.h - bar - 2)
     nx = math.max(a.x + 1, math.min(x, a.x + a.w - nw - 1))
-    ny = math.max(a.y + TITLE + 1, math.min(y, a.y + a.h - nh - 1))
+    ny = math.max(a.y + bar, math.min(y, a.y + a.h - nh - 1))
   else
-    if y - TITLE < a.y then
-      ny = a.y + TITLE + 1
+    if y - bar < a.y then
+      ny = a.y + bar
     end
     nx = math.max(a.x - sw + 160, math.min(x, a.x + a.w - 160))
   end
@@ -358,6 +381,13 @@ local function keep_title_visible(w, whole)
   if nx ~= x or ny ~= y then
     hl.dispatch(hl.dsp.window.move({ x = nx, y = ny, exact = true, window = target }))
   end
+end
+
+-- Pull a window's title bar back on screen on demand (used by the desktop and
+-- by tests). CSD windows (browsers) reach the top edge; hyprbars apps keep
+-- their bar visible.
+function benzo_clamp_on_screen(address)
+  keep_title_visible(hl.get_window("address:" .. address), false)
 end
 
 -- Some apps (Brave, and a few others) ignore the catch-all float rule and open
@@ -419,11 +449,20 @@ hl.on("window.open", function(w)
   end
 end)
 
--- after dragging a window (left button released)
+-- after dragging a window (left button released). winsnap finishes an
+-- edge-snap asynchronously, so re-check a few times to catch the window after
+-- it lands (otherwise a snapped browser could stay with its top off-screen).
 hl.bind("mouse:272", function()
-  hl.timer(function()
-    keep_title_visible(hl.get_active_window(), false)
-  end, { timeout = 120, type = "oneshot" })
+  local w = hl.get_active_window()
+  local address = w ~= nil and w.address or nil
+  if address == nil then
+    return
+  end
+  for _, delay in ipairs({ 120, 320, 650 }) do
+    hl.timer(function()
+      keep_title_visible(hl.get_window("address:" .. address), false)
+    end, { timeout = delay, type = "oneshot" })
+  end
 end, { release = true, non_consuming = true })
 
 -- Clicking a window brings it to the front, even when it already had focus.

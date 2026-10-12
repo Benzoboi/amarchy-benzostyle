@@ -431,6 +431,26 @@ static int luaToggleMaximize(lua_State* L) {
     return 0;
 }
 
+// deco_top(address): how tall the grabbable top decoration is above the
+// window's content, in logical pixels. This is our hyprbars title bar (~34)
+// for ordinary apps, and ~0 for apps that draw their own title bar inside the
+// window (Chromium/Brave, GTK/GNOME file managers, ...). The Lua config uses it
+// to keep each window's title bar on screen without needing a per-app list.
+static int luaDecoTop(lua_State* L) {
+    PHLWINDOW w;
+    if (lua_gettop(L) >= 1 && lua_isstring(L, 1)) {
+        try {
+            w = windowByAddress(lua_tostring(L, 1));
+        } catch (...) {}
+    }
+    if (!w) {
+        lua_pushnumber(L, 0);
+        return 1;
+    }
+    lua_pushnumber(L, w->getFullWindowReservedArea().topLeft.y);
+    return 1;
+}
+
 static PHLMONITOR neighbourMonitor(PHLMONITOR mon, bool toLeft) {
     PHLMONITOR best;
     for (auto& m : State::monitorState()->monitors()) {
@@ -629,6 +649,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "toggle_maximize", ::luaToggleMaximize);
     HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "key", ::luaKey);
     HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "snap_window", ::luaSnapWindow);
+    HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "deco_top", ::luaDecoTop);
 
     return {"winsnap", "Windows-style window snapping", "benzo", "1.0"};
 }
