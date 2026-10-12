@@ -199,6 +199,46 @@ function benzo_minimize_all(monitor_name)
   end, { timeout = 300, type = "oneshot" })
 end
 
+-- Show the desktop and back (touchpad: three fingers down): the windows on the
+-- focused monitor go down to the dock; the next time the same ones come back.
+local shown_desktop = nil -- { monitor, addresses } of the windows it put away
+
+function benzo_show_desktop()
+  local m = hl.get_active_monitor()
+  if m == nil or m.active_workspace == nil then
+    return
+  end
+  local visible = {}
+  for _, w in ipairs(hl.get_windows()) do
+    if w.mapped and w.workspace ~= nil and w.workspace.id == m.active_workspace.id then
+      visible[#visible + 1] = w.address
+    end
+  end
+  if #visible > 0 then
+    shown_desktop = { monitor = m.name, addresses = visible }
+    benzo_minimize_all(m.name)
+    return
+  end
+  if shown_desktop == nil or shown_desktop.monitor ~= m.name then
+    return
+  end
+  local back = shown_desktop.addresses
+  shown_desktop = nil
+  minimizing_all = true -- (the guard must not interfere while they come back)
+  for _, address in ipairs(back) do
+    local w = hl.get_window("address:" .. address)
+    if w ~= nil and w.workspace ~= nil and w.workspace.name == "special:minimized" then
+      hl.dispatch(hl.dsp.window.move({ workspace = tostring(m.active_workspace.id), follow = false, window = "address:" .. address }))
+    end
+  end
+  if back[1] ~= nil then
+    hl.dispatch(hl.dsp.focus({ window = "address:" .. back[1] }))
+  end
+  hl.timer(function()
+    minimizing_all = false
+  end, { timeout = 300, type = "oneshot" })
+end
+
 -- Never lose a title bar off the top of the screen (like Windows): new windows
 -- are fitted into the free area of their monitor (shrunk if they are too big),
 -- and after a drag the title bar is pulled back below the top edge, with at

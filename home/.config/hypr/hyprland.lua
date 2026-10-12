@@ -28,6 +28,7 @@ require("hypr.window-memory")
 require("hypr.winsnap")
 require("hypr.alttab")
 require("hypr.windows-keys")
+require("hypr.gestures")
 
 -- Toggle config flags dynamically.
 require("default.hypr.toggles")

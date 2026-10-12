@@ -109,6 +109,9 @@ local function step(dir)
   show()
 end
 
+-- touchpad gestures (gestures.lua): one step, finished right away (no Alt held)
+benzo_alttab_step = step
+
 -- called by the switcher overlay: hover selects, click switches right away
 function benzo_switcher_select(index)
   if state ~= nil and state.list[index + 1] ~= nil then
