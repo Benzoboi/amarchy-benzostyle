@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import qs.Commons
 
-// Desktop widget: big clock with the date in Hungarian.
+// Desktop widget: big clock with the date in Hungarian; the text scales with
+// the widget's size.
 Item {
   id: clock
 
@@ -38,7 +39,8 @@ Item {
         text: Qt.formatTime(clock.now, "HH:mm")
         color: Color.foreground
         font.family: Style.font.family
-        font.pixelSize: 54
+        // grows with the widget
+        font.pixelSize: Math.max(22, Math.min(clock.height * 0.5, clock.width * 0.24))
         font.weight: Font.Light
       }
 
@@ -47,7 +49,7 @@ Item {
         text: clock.months[clock.now.getMonth()] + " " + clock.now.getDate() + "., " + clock.days[clock.now.getDay()]
         color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.7)
         font.family: Style.font.family
-        font.pixelSize: 13
+        font.pixelSize: Math.max(10, Math.min(18, clock.height * 0.12))
       }
     }
   }

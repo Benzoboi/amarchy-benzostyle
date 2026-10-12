@@ -7,7 +7,7 @@ import qs.Commons
 
 // Desktop widget: now playing (Spotify first, otherwise whatever plays).
 // Blurred album art behind, cover, title, artist, seekable progress and
-// previous / play-pause / next.
+// previous / play-pause / next. Fills whatever size the desktop gives it.
 Item {
   id: media
 
@@ -125,9 +125,12 @@ Item {
       spacing: 14
 
       // cover
+      // cover follows the widget's size
       Rectangle {
-        Layout.preferredWidth: 128
-        Layout.preferredHeight: 128
+        readonly property real side: Math.max(48, Math.min(media.height - 28, media.width * 0.42))
+        Layout.preferredWidth: side
+        Layout.preferredHeight: side
+        Layout.alignment: Qt.AlignVCenter
         radius: 14
         color: Qt.rgba(1, 1, 1, 0.08)
         clip: true

@@ -18,7 +18,8 @@ import qs.Commons
 //    Ctrl+A, Ctrl+C, Ctrl+V
 //  - folders can be colored (right click on a folder)
 //  - widgets (MediaWidget.qml, ClockWidget.qml): "Widget hozzáadása" in the
-//    desktop menu; drag to move, right click to remove; kept in widgets.json
+//    desktop menu; drag to move, corner grip to resize (both snap to the icon
+//    grid), right click to remove; kept in widgets.json
 //  - files dragged in from the file manager land here (or in a folder icon);
 //    file operations go through ~/.local/bin/benzo-files
 // Icon positions are kept in ~/.local/state/benzo-dock/desktop.json.
@@ -441,7 +442,11 @@ Item {
 
   function addWidget(type, x, y) {
     var id = type + "-" + Date.now()
-    desk.widgets = desk.widgets.concat([{ id: id, type: type, x: Math.round(x), y: Math.round(y) }])
+    var cells = desk.widgetDefaultCells[type] || [3, 2]
+    desk.widgets = desk.widgets.concat([{
+      id: id, type: type, x: desk.snapX(x), y: desk.snapY(y),
+      w: desk.cellsW(cells[0]), h: desk.cellsH(cells[1])
+    }])
     desk.saveWidgets()
   }
 
@@ -469,6 +474,16 @@ Item {
   function setWidgetConfig(id, config) {
     desk.updateWidget(id, { config: config })
   }
+
+  // Widgets live on the icon grid: position and size snap to whole cells.
+  // Minimum size per type, in cells (columns x rows).
+  readonly property var widgetMinCells: ({ media: [3, 2], clock: [2, 1], discord: [3, 3] })
+  readonly property var widgetDefaultCells: ({ media: [4, 2], clock: [3, 1], discord: [3, 4] })
+
+  function snapX(x) { return desk.margin + Math.max(0, Math.round((x - desk.margin) / desk.cellW)) * desk.cellW }
+  function snapY(y) { return desk.margin + Math.max(0, Math.round((y - desk.margin) / desk.cellH)) * desk.cellH }
+  function cellsW(cols) { return cols * desk.cellW - 6 }
+  function cellsH(rows) { return rows * desk.cellH - 6 }
 
   function widgetChoices(x, y) {
     return [{ title: "Widget hozzáadása" }].concat(desk.widgetTypes.map(function(t) {
@@ -907,11 +922,22 @@ Item {
           id: widget
           required property var modelData
 
-          x: modelData.x
-          y: modelData.y
-          z: 5
-          width: loader.item ? loader.item.implicitWidth : 0
-          height: loader.item ? loader.item.implicitHeight : 0
+          readonly property var minCells: desk.widgetMinCells[modelData.type] || [2, 1]
+
+          // never past the screen's right / bottom edge
+          x: Math.min(modelData.x, deskWin.width - width - 8)
+          y: Math.min(modelData.y, deskWin.dockTop - height)
+          z: resizing || widgetDrag.active ? 8 : 5
+          // saved size, or the widget's own size snapped up to whole cells
+          width: modelData.w || desk.cellsW((desk.widgetDefaultCells[modelData.type] || minCells)[0])
+          height: modelData.h || desk.cellsH((desk.widgetDefaultCells[modelData.type] || minCells)[1])
+
+          property bool resizing: false
+          readonly property bool showChrome: widgetHover.hovered || resizing || widgetDrag.active
+
+          HoverHandler {
+            id: widgetHover
+          }
 
           Loader {
             id: loader
@@ -927,8 +953,78 @@ Item {
           DragHandler {
             id: widgetDrag
             target: widget
+            enabled: !widget.resizing
             onActiveChanged: {
-              if (!active) desk.moveWidget(widget.modelData.id, widget.x, widget.y)
+              if (!active) desk.moveWidget(widget.modelData.id, desk.snapX(widget.x), desk.snapY(widget.y))
+            }
+          }
+
+          // where it will land while dragging / resizing
+          Rectangle {
+            visible: widgetDrag.active || widget.resizing
+            x: (widgetDrag.active ? desk.snapX(widget.x) - widget.x : 0)
+            y: (widgetDrag.active ? desk.snapY(widget.y) - widget.y : 0)
+            width: widget.resizing ? desk.cellsW(Math.max(widget.minCells[0], Math.round((widget.width + 6) / desk.cellW))) : widget.width
+            height: widget.resizing ? desk.cellsH(Math.max(widget.minCells[1], Math.round((widget.height + 6) / desk.cellH))) : widget.height
+            z: -1
+            radius: 22
+            color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.15)
+            border.width: 2
+            border.color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.7)
+          }
+
+          // resize grip in the bottom-right corner
+          Rectangle {
+            id: grip
+            visible: widget.showChrome
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: 4
+            width: 22
+            height: 22
+            radius: 11
+            z: 10
+            color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, gripMouse.containsMouse || widget.resizing ? 0.95 : 0.7)
+            border.width: 1
+            border.color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.25)
+
+            Text {
+              anchors.centerIn: parent
+              text: "󰁌"
+              rotation: 90
+              color: Color.foreground
+              font.family: Style.font.family
+              font.pixelSize: 12
+            }
+
+            MouseArea {
+              id: gripMouse
+              anchors.fill: parent
+              anchors.margins: -4
+              hoverEnabled: true
+              preventStealing: true
+              cursorShape: Qt.SizeFDiagCursor
+              property point start
+              property real startW
+              property real startH
+              onPressed: function(e) {
+                start = mapToItem(deskWin.contentItem, e.x, e.y)
+                startW = widget.width
+                startH = widget.height
+                widget.resizing = true
+              }
+              onPositionChanged: function(e) {
+                if (!pressed) return
+                var p = mapToItem(deskWin.contentItem, e.x, e.y)
+                widget.width = Math.max(desk.cellsW(widget.minCells[0]), startW + p.x - start.x)
+                widget.height = Math.max(desk.cellsH(widget.minCells[1]), startH + p.y - start.y)
+              }
+              onReleased: {
+                var cols = Math.max(widget.minCells[0], Math.round((widget.width + 6) / desk.cellW))
+                var rows = Math.max(widget.minCells[1], Math.round((widget.height + 6) / desk.cellH))
+                widget.resizing = false
+                desk.updateWidget(widget.modelData.id, { w: desk.cellsW(cols), h: desk.cellsH(rows) })
+              }
             }
           }
 
