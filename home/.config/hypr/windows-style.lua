@@ -191,12 +191,12 @@ function benzo_minimize_all(monitor_name)
     local m = w.monitor
     if w.mapped and m ~= nil and m.name == monitor_name and w.workspace ~= nil
       and m.active_workspace ~= nil and w.workspace.id == m.active_workspace.id then
-      hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:" .. w.address }))
+      benzo_minimize(w.address) -- animated, see minimize-anim.lua
     end
   end
   hl.timer(function()
     minimizing_all = false
-  end, { timeout = 300, type = "oneshot" })
+  end, { timeout = 500, type = "oneshot" })
 end
 
 -- Show the desktop and back (touchpad: three fingers down): the windows on the

@@ -19,6 +19,7 @@ files=(
   .config/hypr/windows-style.lua
   .config/hypr/window-memory.lua
   .config/hypr/gestures.lua
+  .config/hypr/minimize-anim.lua
   .config/hypr/winsnap.lua
   .config/hypr/alttab.lua
   .config/hypr/windows-keys.lua

@@ -14,7 +14,7 @@ if hl.plugin.winsnap ~= nil then
   local function snap(dir)
     return function()
       if hl.plugin.winsnap.key(dir) == "minimize" then
-        hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
+        benzo_minimize("")
       end
     end
   end

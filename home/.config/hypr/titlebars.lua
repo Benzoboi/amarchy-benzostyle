@@ -76,6 +76,6 @@ if hl.plugin.hyprbars ~= nil then
     hover_fg_color = text,
     size = 24,
     icon = "󰍴",
-    action = "hyprctl dispatch 'hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:{address}\" })'",
+    action = "hyprctl repl 'benzo_minimize(\"{address}\")'",
   })
 end

@@ -316,15 +316,19 @@ Item {
     return "hyprctl dispatch " + Util.shellQuote(lua)
   }
 
+  // minimize / restore with the Windows-like animation (minimize-anim.lua)
+  function luaCall(call) {
+    return "hyprctl repl " + Util.shellQuote(call)
+  }
+
   function activate(toplevel) {
     var target = "\"" + root.windowSelector(toplevel) + "\""
+    var address = root.normAddress(toplevel.address)
     if (root.isMinimized(toplevel)) {
       var ws = Hyprland.focusedWorkspace ? String(Hyprland.focusedWorkspace.id) : "1"
-      // Run sequentially so the window is back on screen before it is focused.
-      Util.execDetached(root.hyprctl("hl.dsp.window.move({ workspace = \"" + ws + "\", window = " + target + " })")
-        + " && " + root.hyprctl("hl.dsp.focus({ window = " + target + " })"))
+      Util.execDetached(root.luaCall("benzo_restore(\"" + address + "\", \"" + ws + "\")"))
     } else if (toplevel.activated) {
-      Util.execDetached(root.hyprctl("hl.dsp.window.move({ workspace = \"" + root.minimizedWorkspace + "\", follow = false, window = " + target + " })"))
+      Util.execDetached(root.luaCall("benzo_minimize(\"" + address + "\")"))
     } else {
       Util.execDetached(root.hyprctl("hl.dsp.focus({ window = " + target + " })"))
     }

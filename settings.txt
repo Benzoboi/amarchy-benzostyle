@@ -1,5 +1,5 @@
 gtk-theme='adw-gtk3-dark'
-icon-theme='Yaru-blue'
+icon-theme='Yaru-prussiangreen'
 color-scheme='prefer-dark'
 button-layout='appmenu:minimize,maximize,close'
 text-editor=omawrite.desktop
