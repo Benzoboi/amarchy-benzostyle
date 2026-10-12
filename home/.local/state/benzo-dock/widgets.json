@@ -50,5 +50,13 @@
     "cols": 4,
     "rows": 3,
     "config": {}
+  },
+  {
+    "id": "notes-1791808540010",
+    "type": "notes",
+    "c": 10,
+    "r": 0,
+    "cols": 3,
+    "rows": 3
   }
 ]

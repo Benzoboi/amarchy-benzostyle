@@ -66,7 +66,9 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
   - `SnapLayouts.qml`: a Snap elrendezések panel
   - widgetek: `MediaWidget` (Spotify), `ClockWidget`, `DiscordWidget`, `NordVpnWidget`,
     `WeatherWidget`, `SystemWidget` (gépterhelés), `CalendarWidget`, `NotesWidget`,
-    `ClaudeWidget` (asszisztens: Claude Code a háttérben, teljes joggal – a felhasználó kérésére);
+    `ClaudeWidget` (asszisztens: Claude Code a háttérben, teljes joggal – a felhasználó kérésére),
+    `NetworkWidget` (hálózati hely: Samba-megosztás böngészése, megnyitás, feltöltés ráhúzással,
+    másolás az asztalra, új mappa, törlés; a jelszó a GNOME kulcstartóban van, nem fájlban);
     elrendezés: `WidgetGrid.js` (cellák, ütközésmentes); hozzáadás az asztal jobb klikkes menüjéből, húzással
     mozgathatók, jobb klikkel eltávolíthatók (`~/.local/state/benzo-dock/widgets.json`)
   - `StartMenu.qml`, `AppsBlock.qml`: Start menü – a tálca felfelé kinyílik
@@ -96,6 +98,7 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
   Tömörítés ZIP-be, Kicsomagolás ide, Beállítás háttérképként, Új szöveges dokumentum
 - `~/.local/bin/nvidia-run`: programot az RTX 3060-on futtat (PRIME); a Steam és a
   TLauncher indítója ezt használja, így a játékok az NVIDIA kártyán futnak
+- `~/.local/bin/benzo-smb`: a hálózati hely widget csatlakozása (gvfs) és fájlműveletei
 - `~/.local/bin/benzo-files`: az asztal fájlműveletei (áthúzás, másolás,
   beillesztés), Windows-os szabályokkal, felülírás nélkül
 - `~/.local/state/benzo-dock/`: a rögzített appok és az ikonpozíciók

@@ -40,6 +40,7 @@ files=(
   .local/bin/material-you
   .local/bin/material-you-watch
   .local/bin/benzo-files
+  .local/bin/benzo-smb                      # network place widget (Samba)
   .local/bin/benzo-app-update
   .local/bin/nvidia-run                     # games on the RTX 3060
   .local/share/applications/steam.desktop   # Steam through nvidia-run
