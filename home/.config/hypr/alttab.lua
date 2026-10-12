@@ -1,10 +1,10 @@
 -- Windows-style Alt+Tab: most recently used windows, live previews in the
 -- middle of the screen (drawn by the benzo.dock shell plugin), switch on Alt
--- release. A quick Alt+Tab tap switches to the previous window without
--- showing anything. Minimized windows are included and restored when picked.
+-- release. The overlay is told right away and builds itself hidden, appearing
+-- after a short moment; a quick Alt+Tab tap hides it again before that, so it
+-- just switches. Minimized windows are included and restored when picked.
 
 local MINIMIZED = "special:minimized"
-local SHOW_AFTER_MS = 150
 local TICK_MS = 30
 
 -- most recently used window addresses, newest first
@@ -56,7 +56,7 @@ local function candidates()
   return list
 end
 
-local state = nil -- { list, index, shown, held_ms, timer }
+local state = nil -- { list, index, shown, timer }
 
 local function shell(args)
   hl.exec_cmd("omarchy-shell -q benzodock " .. args)
@@ -99,26 +99,15 @@ local function step(dir)
     if #list < 2 then
       return
     end
-    state = { list = list, index = 1, shown = false, held_ms = 0 }
+    state = { list = list, index = 1, shown = true }
     state.timer = hl.timer(function()
-      if state == nil then
-        return
-      end
-      if not hl.is_key_down("Alt_L") and not hl.is_key_down("Alt_R") then
+      if state ~= nil and not hl.is_key_down("Alt_L") and not hl.is_key_down("Alt_R") then
         finish(true)
-        return
-      end
-      state.held_ms = state.held_ms + TICK_MS
-      if not state.shown and state.held_ms >= SHOW_AFTER_MS then
-        state.shown = true
-        show()
       end
     end, { timeout = TICK_MS, type = "repeat" })
   end
   state.index = (state.index - 1 + dir) % #state.list + 1
-  if state.shown then
-    show()
-  end
+  show()
 end
 
 -- called by the switcher overlay: hover selects, click switches right away

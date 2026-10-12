@@ -15,17 +15,30 @@ Item {
 
   property var items: []   // window addresses ("0x...")
   property int index: 0
-  property bool open: false
+  property bool prepared: false // mapped and filled, still invisible
+  property bool open: false     // shown
 
+  // The first call maps the overlay invisibly and reveals it a moment later;
+  // a quick Alt+Tab tap hides it before that, so nothing flashes.
   function show(json) {
     var data = JSON.parse(json)
     switcher.items = data.items || []
     switcher.index = data.index || 0
-    switcher.open = switcher.items.length > 0
+    if (switcher.items.length === 0) return switcher.hide()
+    switcher.prepared = true
+    if (!switcher.open && !revealTimer.running) revealTimer.restart()
   }
 
   function hide() {
+    revealTimer.stop()
     switcher.open = false
+    switcher.prepared = false
+  }
+
+  Timer {
+    id: revealTimer
+    interval: 70
+    onTriggered: switcher.open = switcher.prepared
   }
 
   function toplevelFor(address) {
@@ -53,7 +66,7 @@ Item {
       }
       return list.length > 0 ? list[0] : null
     }
-    visible: switcher.open
+    visible: switcher.prepared
     anchors { top: true; bottom: true; left: true; right: true }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
@@ -75,10 +88,10 @@ Item {
       scale: switcher.open ? 1 : 0.97
 
       Behavior on opacity {
-        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: 60; easing.type: Easing.OutCubic }
       }
       Behavior on scale {
-        NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: 70; easing.type: Easing.OutCubic }
       }
 
       Flow {
@@ -122,7 +135,7 @@ Item {
                 id: shot
                 anchors.centerIn: parent
                 captureSource: card.toplevel ? card.toplevel.wayland : null
-                live: switcher.open
+                live: switcher.prepared
                 constraintSize: Qt.size(thumb.width, thumb.height)
               }
 
