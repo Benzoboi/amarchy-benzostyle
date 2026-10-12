@@ -550,14 +550,12 @@ static void onClientStateRequest(PHLWINDOWREF ref, bool minimize, bool maximize)
     }
 
     // Our maximize isn't reported to the client, so it always asks to maximize:
-    // treat every request as a toggle.
-    if (maximize && w->m_isFloating) {
+    // treat every request as a toggle. Route through benzo_maximize so a tiled
+    // window is floated first and the toggle is decided by the real size
+    // (CSD apps like Brave send this request from their own maximize button).
+    if (maximize) {
         WSLOG("client maximize request '{}'", w->m_title);
-        const auto* st = stateFor(w, false);
-        if (st && st->zone == ZONE_MAX)
-            restore(w);
-        else
-            snap(w, w->m_monitor.lock(), ZONE_MAX);
+        dispatchLua(std::format("benzo_maximize(\"0x{:x}\")", (uintptr_t)w.get()));
     }
 }
 
