@@ -315,21 +315,31 @@ static void onMouseMove(const Vector2D& pos) {
     }
 
     if (g_dragWindow.lock() != w) {
-        // A new drag started. Windows restores a snapped window as soon as it is dragged.
+        // A new drag started. Like Windows, dragging a large window (maximized,
+        // snapped, or just big) shrinks it to a quarter of the screen under the
+        // cursor and then keeps moving it.
         g_dragWindow = w;
         WSLOG("drag start '{}' at {} box {}", w->m_title, std::format("{:.0f},{:.0f}", pos.x, pos.y), boxStr(surfaceBox(w)));
-        auto* st     = stateFor(w, false);
-        if (st && st->zone != ZONE_NONE && !st->restore.empty()) {
-            const auto cur   = surfaceBox(w);
-            const auto frac  = std::clamp((pos.x - cur.x) / std::max(cur.w, 1.0), 0.0, 1.0);
-            const auto size  = st->restore.size();
-            const auto newPos = Vector2D{pos.x - frac * size.x, cur.y};
-            if (st->zone == ZONE_MAX)
-                setMaximizedLook(w, false);
-            st->zone          = ZONE_NONE;
-            notifyShell();
-            setSurfaceBox(w, {newPos, size});
-            g_layoutManager->beginDragTarget(target, MBIND_MOVE);
+        auto*      st   = stateFor(w, false);
+        const auto mon0 = w->m_monitor.lock();
+        if (mon0) {
+            const CBox A       = mon0->logicalBoxMinusReserved();
+            const auto cur     = surfaceBox(w);
+            const bool snapped = st && st->zone != ZONE_NONE;
+            const bool big     = cur.w >= A.w * 0.6 || cur.h >= A.h * 0.6;
+            if (big || snapped) {
+                const Vector2D size   = {std::round(A.w / 2.0), std::round(A.h / 2.0)};
+                const auto     frac   = std::clamp((pos.x - cur.x) / std::max(cur.w, 1.0), 0.0, 1.0);
+                const Vector2D newPos = {pos.x - frac * size.x, pos.y - 17.0};
+                if (st && st->zone == ZONE_MAX)
+                    setMaximizedLook(w, false);
+                if (st) {
+                    st->zone = ZONE_NONE;
+                    notifyShell();
+                }
+                setSurfaceBox(w, {newPos, size});
+                g_layoutManager->beginDragTarget(target, MBIND_MOVE);
+            }
         }
     }
 
