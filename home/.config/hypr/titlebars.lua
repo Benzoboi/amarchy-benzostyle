@@ -20,6 +20,8 @@ end
 if hl.plugin.hyprbars ~= nil then
   local c = theme_colors()
   local bar = c.m3_surface_container or c.dark_background or c.background or "rgb(1a1b26)"
+  -- Mica: the title bar is slightly see-through and blurred (bar_blur below)
+  local bar_mica = bar:gsub("^rgb%((%x+)%)$", "rgba(%1e0)")
   local inactive = c.m3_surface_container_low or c.darker_background or "rgb(16161e)"
   local text = c.m3_on_surface or c.foreground or "rgb(a9b1d6)"
   local icon = c.m3_on_surface_variant or c.foreground or "rgb(a9b1d6)"
@@ -33,7 +35,8 @@ if hl.plugin.hyprbars ~= nil then
     plugin = {
       hyprbars = {
         bar_height = 34,
-        bar_color = bar,
+        bar_color = bar_mica,
+        bar_blur = true,
         ["col.text"] = text,
         bar_text_font = "JetBrainsMono Nerd Font",
         bar_text_size = 10,

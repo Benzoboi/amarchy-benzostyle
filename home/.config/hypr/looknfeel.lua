@@ -53,8 +53,41 @@
 hl.config({
   decoration = {
     rounding = 16,
+
+    -- Mica (Windows 11): the wallpaper shows through the window background as
+    -- a soft blur. Windows are kept nearly opaque so text stays crisp; the
+    -- title bars and the shell panels are the see-through parts.
+    blur = {
+      enabled = true,
+      size = 6,
+      passes = 3,
+      new_optimizations = true,
+      ignore_opacity = true,
+      popups = true,
+      popups_ignorealpha = 0.2,
+      noise = 0.015,
+      contrast = 1.0,
+      brightness = 1.0,
+      vibrancy = 0.2,
+      vibrancy_darkness = 0.4,
+    },
+
+    shadow = {
+      enabled = true,
+      range = 18,
+      render_power = 3,
+      color = "rgba(00000055)",
+    },
   },
   general = {
     border_size = 1,
   },
 })
+
+-- Windows 11 style open / close: a quick scale-up with a fade, and a short
+-- scale-down on close (Hyprland's defaults close very slowly).
+hl.animation({ leaf = "windowsIn", enabled = true, speed = 5.2, bezier = "easeOutQuint", style = "popin 92%" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 4.4, bezier = "easeOutQuint", style = "popin 92%" })
+hl.animation({ leaf = "windows", enabled = true, speed = 5.5, bezier = "easeOutQuint" })
+hl.animation({ leaf = "fadeIn", enabled = true, speed = 5.5, bezier = "almostLinear" })
+hl.animation({ leaf = "fadeOut", enabled = true, speed = 4.5, bezier = "almostLinear" })
