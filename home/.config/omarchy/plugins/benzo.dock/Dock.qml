@@ -487,24 +487,7 @@ Item {
       // the start menu opens in the dock of the focused screen
       readonly property bool startHere: startUi.open && startUi.screenName === modelData.name
 
-      // full height while the menu is open and until its closing animation ends
-      property bool startTall: false
-
-      onStartHereChanged: {
-        if (dock.startHere) {
-          startShrink.stop()
-          dock.startTall = true
-        } else {
-          startShrink.restart()
-        }
-        updateRevealed()
-      }
-
-      Timer {
-        id: startShrink
-        interval: 240
-        onTriggered: dock.startTall = false
-      }
+      onStartHereChanged: updateRevealed()
 
       // The open menu holds the keyboard exclusively, and Hyprland then sends
       // clicks nowhere else (a focus grab or another layer never sees them).
@@ -622,7 +605,9 @@ Item {
 
       screen: modelData
       anchors { bottom: true; left: true; right: true }
-      implicitHeight: dock.startTall ? modelData.height : root.dockHeight + root.bottomGap + root.headroom
+      // Always the full screen height (transparent, input only where the mask
+      // says): resizing the surface for the start menu made the dock flicker.
+      implicitHeight: modelData.height
       // Like the Windows taskbar, the dock keeps its strip free of windows
       // (the corner bar sits inside it); maximized windows still cover it.
       exclusionMode: ExclusionMode.Normal

@@ -162,3 +162,8 @@ hl.bind("mouse:272", function()
     raise(hl.get_active_window())
   end, { timeout = 30, type = "oneshot" })
 end, { non_consuming = true })
+
+-- The dock, start menu, desktop and the other benzo.dock surfaces animate
+-- themselves; Hyprland's layer slide would move the dock across the screen
+-- whenever its surface changes size (the start menu grows it to full height).
+hl.layer_rule({ match = { namespace = "^benzo-.*" }, no_anim = true, animation = "none" })
