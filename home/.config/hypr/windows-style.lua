@@ -84,6 +84,25 @@ function benzo_maximize(address)
   local maximized = m ~= nil and w.size.x >= m.width - 4 and w.size.y >= m.height - 40
   if maximized then
     hl.plugin.winsnap.toggle_maximize(address)
+    -- after restore, keep the title bar on screen (CSD windows like Brave can
+    -- land with a negative top because of their shadow border)
+    hl.timer(function()
+      local r = hl.get_window("address:" .. address)
+      if r == nil or r.monitor == nil then
+        return
+      end
+      local mm = r.monitor
+      local top = mm.y + mm.reserved.top
+      local left = mm.x + mm.reserved.left
+      local right = mm.x + mm.width - mm.reserved.right
+      local nx, ny = r.at.x, r.at.y
+      if ny < top then ny = top + 2 end
+      if nx + 160 > right then nx = right - 160 end
+      if nx + r.size.x - 160 < left then nx = left - r.size.x + 160 end
+      if nx ~= r.at.x or ny ~= r.at.y then
+        hl.dispatch(hl.dsp.window.move({ x = nx, y = ny, exact = true, window = "address:" .. address }))
+      end
+    end, { timeout = 30, type = "oneshot" })
   else
     hl.plugin.winsnap.snap_window(address, "max")
   end
