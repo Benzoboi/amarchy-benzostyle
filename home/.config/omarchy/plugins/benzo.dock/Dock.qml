@@ -23,6 +23,9 @@ import qs.Commons
 // Snap layouts (SnapLayouts.qml): resting on a title bar's maximize button.
 // Quick settings (QuickSettings.qml): Super+A or the corner bar's button.
 // Power tray (PowerBar.qml): lock / sleep / log out / restart / shut down, bottom left.
+// Start menu (StartMenu.qml + AppsBlock.qml): the apps button makes the dock
+// grow upward into a block with search and every app; right click on an app
+// pins it, makes a desktop shortcut, updates or uninstalls it.
 //
 // Snap Assist: when winsnap snaps a window to one half of a screen it calls
 // `omarchy-shell benzodock snapAssist <json>`; the other windows are then offered
@@ -186,6 +189,8 @@ Item {
   readonly property int bottomGap: 6
   readonly property int headroom: 44
   readonly property int hideDelay: 450
+  readonly property int startWidth: 660   // the dock grown into the start menu
+  readonly property int startHeight: 560  // extra height above the icon row
 
   function windowSelector(toplevel) {
     var address = String(toplevel.address || "")
@@ -330,6 +335,11 @@ Item {
     dock: root
   }
 
+  StartMenu {
+    id: startUi
+    dock: root
+  }
+
   // ---- Maximized windows ----------------------------------------------------
 
   // True when a window on the screen's active workspace covers the whole screen
@@ -423,6 +433,10 @@ Item {
       switcherUi.hide()
     }
 
+    function startMenu(): void {
+      startUi.toggle()
+    }
+
     // Super+A / the corner bar's button
     function quickSettings(): void {
       quickUi.toggle()
@@ -453,6 +467,30 @@ Item {
       // hide only while a maximized window covers this screen
       readonly property bool occupied: { Hyprland.toplevels.values; return root.maximizedOn(modelData) }
       property bool revealed: true
+
+      // the start menu opens in the dock of the focused screen
+      readonly property bool startHere: startUi.open && Hyprland.focusedMonitor !== null
+        && Hyprland.focusedMonitor.name === modelData.name
+      property bool startGrabReady: false
+
+      onStartHereChanged: {
+        dock.startGrabReady = false
+        if (dock.startHere) startGrabTimer.restart()
+        updateRevealed()
+      }
+
+      Timer {
+        id: startGrabTimer
+        interval: 150
+        onTriggered: dock.startGrabReady = dock.startHere
+      }
+
+      // clicking outside the grown dock closes the start menu
+      HyprlandFocusGrab {
+        active: dock.startHere && dock.startGrabReady
+        windows: [dock]
+        onCleared: startUi.close()
+      }
 
       // Right-click menu: { title, windows, launch } of the app it was opened for.
       property var menuTarget: null
@@ -529,7 +567,7 @@ Item {
       }
 
       function updateRevealed() {
-        if (hover.hovered || !dock.occupied || dock.menuTarget !== null || dock.previewOpen) {
+        if (hover.hovered || !dock.occupied || dock.menuTarget !== null || dock.previewOpen || dock.startHere) {
           hideTimer.stop()
           dock.revealed = true
         } else {
@@ -548,7 +586,7 @@ Item {
 
       screen: modelData
       anchors { bottom: true; left: true; right: true }
-      implicitHeight: root.dockHeight + root.bottomGap + root.headroom
+      implicitHeight: root.dockHeight + root.bottomGap + root.headroom + (dock.startHere ? root.startHeight : 0)
       // Like the Windows taskbar, the dock keeps its strip free of windows
       // (the corner bar sits inside it); maximized windows still cover it.
       exclusionMode: ExclusionMode.Normal
@@ -558,7 +596,8 @@ Item {
 
       WlrLayershell.namespace: "benzo-dock"
       WlrLayershell.layer: WlrLayer.Top
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+      // typing goes to the start menu's search while it is open
+      WlrLayershell.keyboardFocus: dock.startHere ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
       HoverHandler {
         id: hover
@@ -579,7 +618,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
         width: pill.width
-        height: root.dockHeight + root.bottomGap
+        height: pill.height + root.bottomGap
       }
 
       PopupWindow {
@@ -870,11 +909,34 @@ Item {
         id: pill
         anchors.horizontalCenter: parent.horizontalCenter
         y: dock.revealed ? dock.height - root.bottomGap - height : dock.height + 4
-        width: row.implicitWidth + root.padding * 2
-        height: root.dockHeight
-        radius: 16
+        width: dock.startHere ? Math.max(row.implicitWidth + root.padding * 2, root.startWidth) : row.implicitWidth + root.padding * 2
+        height: root.dockHeight + (dock.startHere ? root.startHeight : 0)
+        radius: dock.startHere ? 20 : 16
         opacity: dock.revealed ? 1 : 0
-        color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, 0.72)
+        color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, dock.startHere ? 0.97 : 0.72)
+        clip: true
+
+        Behavior on height {
+          NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        }
+        Behavior on color {
+          ColorAnimation { duration: 180 }
+        }
+
+        // the start menu, in the grown part above the icons
+        AppsBlock {
+          start: startUi
+          anchors.top: parent.top
+          anchors.left: parent.left
+          anchors.right: parent.right
+          height: root.startHeight
+          visible: opacity > 0
+          opacity: dock.startHere ? 1 : 0
+
+          Behavior on opacity {
+            NumberAnimation { duration: 160 }
+          }
+        }
         border.width: 1
         border.color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.12)
 
@@ -890,13 +952,15 @@ Item {
 
         RowLayout {
           id: row
-          anchors.centerIn: parent
+          anchors.horizontalCenter: parent.horizontalCenter
+          anchors.bottom: parent.bottom
+          anchors.bottomMargin: (root.dockHeight - row.implicitHeight) / 2
           spacing: root.spacing
 
           DockIcon {
             label: "Alkalmazások"
             source: Quickshell.iconPath("view-app-grid-symbolic", true) || Quickshell.iconPath("start-here", true)
-            onLeftClicked: Util.execDetached("omarchy-menu toggle apps")
+            onLeftClicked: startUi.toggle()
           }
 
           Separator {}

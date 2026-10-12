@@ -39,6 +39,7 @@ files=(
   .local/bin/material-you
   .local/bin/material-you-watch
   .local/bin/benzo-files
+  .local/bin/benzo-app-update
   # winsnap plugin source (window snapping)
   .local/src/winsnap/main.cpp
   .local/src/winsnap/Makefile

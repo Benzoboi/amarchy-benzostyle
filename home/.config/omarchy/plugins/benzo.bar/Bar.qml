@@ -1227,6 +1227,7 @@ Item {
         required property var modelData
 
         screen: modelData
+        shellScreen: modelData
       }
     }
   }
@@ -1265,7 +1266,10 @@ Item {
     // reveal has to rebuild them — new surface, re-shaped glyphs, re-uploaded
     // textures — which measures ~150ms against ~20ms to tear down. Parking
     // keeps the surface alive, so showing is only a margin change.
-    readonly property bool coveredByMaximized: root.corner && (Hyprland.toplevels.values, root.maximizedOn(barWindow.screen))
+    // the screen from the Variants delegate: reading barWindow.screen here made
+    // a binding loop (visible -> screen -> visible)
+    property var shellScreen: null
+    readonly property bool coveredByMaximized: root.corner && (Hyprland.toplevels.values, root.maximizedOn(barWindow.shellScreen))
 
     visible: !remapGuard.remapping && !coveredByMaximized
     // corner mode: the dock reserves the bottom strip, the pill sits inside it

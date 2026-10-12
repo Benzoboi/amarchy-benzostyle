@@ -48,7 +48,7 @@ gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,m
 xdg-mime default omawrite.desktop text/plain text/markdown text/x-markdown
 
 echo "==> services and theme"
-chmod +x "$H"/.local/bin/{material-you,material-you-watch,benzo-files}
+chmod +x "$H"/.local/bin/{material-you,material-you-watch,benzo-files,benzo-app-update}
 systemctl --user daemon-reload
 systemctl --user enable --now material-you-watch.service
 material-you || omarchy theme set material-you

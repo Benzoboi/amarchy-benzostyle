@@ -1,0 +1,62 @@
+#!/bin/bash
+# benzo-app-update <desktop-id>: update one app, the right way for where it
+# came from. Used by the app menu's right-click "Frissítés"; runs inside
+# omarchy-launch-floating-terminal-with-presentation, which waits at the end.
+#   Flatpak app       -> flatpak update <app>
+#   AUR package       -> yay -S <package>
+#   Arch repo package -> full system update (Arch doesn't do single-package
+#                        updates safely; partial upgrades break things)
+#   web app / self-updating app -> explains why there is nothing to do
+
+id=${1%.desktop}
+[[ -n $id ]] || { echo "usage: benzo-app-update <desktop-id>"; exit 1; }
+
+desktop=""
+IFS=: read -ra dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+for d in "${dirs[@]}"; do
+  if [[ -f $d/applications/$id.desktop ]]; then
+    desktop=$d/applications/$id.desktop
+    break
+  fi
+done
+
+name=$(grep -m1 '^Name=' "$desktop" 2>/dev/null | cut -d= -f2-)
+echo "== $name frissítése =="
+echo
+
+if [[ -z $desktop ]]; then
+  echo "Nem találom az alkalmazás indítófájlját ($id)."
+  exit 1
+fi
+
+# Flatpak
+if [[ $desktop == */flatpak/exports/* ]]; then
+  flatpak update -y "$id"
+  exit
+fi
+
+# Web apps made by Omarchy (they open a website)
+if grep -q -E '^Exec=.*(omarchy-launch-webapp|--app=)' "$desktop"; then
+  echo "Ez egy webapp: mindig a weboldal legfrissebb változatát tölti be,"
+  echo "nincs mit frissíteni."
+  exit
+fi
+
+pkg=$(pacman -Qqo "$desktop" 2>/dev/null)
+if [[ -z $pkg ]]; then
+  echo "Ezt az appot nem csomagkezelő telepítette (pl. saját mappába került),"
+  echo "ezért általában saját magát frissíti induláskor."
+  exit
+fi
+
+if pacman -Qqm "$pkg" >/dev/null 2>&1; then
+  echo "AUR csomag: $pkg"
+  yay -S "$pkg"
+  exit
+fi
+
+echo "Rendszercsomag: $pkg"
+echo "Archon egy csomagot nem lehet biztonságosan külön frissíteni (az"
+echo "összeférhetetlen verziókat okozhat), ezért a teljes rendszert frissítem."
+echo
+omarchy update

@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=TLauncher
+Icon=tlauncher
+Exec=gtk-launch tlauncher
