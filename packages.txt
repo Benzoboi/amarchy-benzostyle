@@ -16,3 +16,5 @@ yaru-icon-theme  # icons (Yaru-blue)
 jq               # tests, scripts
 nordvpn-bin      # NordVPN (daemon + CLI) for the NordVPN widget
 claude-code      # Claude assistant widget
+gamemode         # games: CPU governor/priority while playing (gamemoderun %command%)
+lib32-gamemode
