@@ -29,4 +29,4 @@
 -- o.bind("SUPER + PERIOD", nil, "omarchy-shell shell toggle omarchy.emojis")
 
 -- Windows-style quick settings panel (benzo.dock), like Win+A.
-o.bind("SUPER + A", "Quick settings", "omarchy-shell -q benzodock quickSettings")
+o.bind("SUPER + A", "Quick settings", "hyprctl repl 'benzo_leave_fullscreen_game()' >/dev/null; omarchy-shell -q benzodock quickSettings")

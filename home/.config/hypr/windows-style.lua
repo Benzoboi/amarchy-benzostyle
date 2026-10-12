@@ -106,6 +106,18 @@ hl.on("window.close", function(w)
   end
 end)
 
+-- The Windows key (and the other panel shortcuts) over a fullscreen game:
+-- the game goes down to the dock first, like on Windows, so the start menu,
+-- task view... show over the desktop. Called by windows-keys.lua:
+--   hyprctl repl 'benzo_leave_fullscreen_game()'
+function benzo_leave_fullscreen_game()
+  local w = hl.get_active_window()
+  if w ~= nil and is_game(w) and w.fullscreen ~= 0 then
+    game_fullscreen[w.address] = true
+    hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:" .. w.address }))
+  end
+end
+
 local function raise(w)
   if w ~= nil and w.floating then
     hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = "address:" .. w.address }))

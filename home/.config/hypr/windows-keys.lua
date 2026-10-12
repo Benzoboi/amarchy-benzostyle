@@ -7,12 +7,16 @@
 --   Win+Tab            task view
 --   Win+N              notifications + calendar
 
+-- Over a fullscreen game these panels first send the game down to the dock
+-- (benzo_leave_fullscreen_game in windows-style.lua), like on Windows.
+local LEAVE_GAME = "hyprctl repl 'benzo_leave_fullscreen_game()' >/dev/null; "
+
 -- Win tapped alone: Hyprland fires this on release only when no other key
 -- was pressed with it, so Win+<key> shortcuts keep working.
-o.bind("SUPER + SUPER_L", "Start menu", "omarchy-shell -q benzodock startMenu", { release = true })
+o.bind("SUPER + SUPER_L", "Start menu", LEAVE_GAME .. "omarchy-shell -q benzodock startMenu", { release = true })
 
 hl.unbind("SUPER + V")
-o.bind("SUPER + V", "Clipboard history", "omarchy-shell shell toggle omarchy.clipboard")
+o.bind("SUPER + V", "Clipboard history", LEAVE_GAME .. "omarchy-shell shell toggle omarchy.clipboard")
 
 hl.unbind("SUPER + SHIFT + S")
 o.bind("SUPER + SHIFT + S", "Snip a region", "omarchy-capture-screenshot region")
@@ -24,8 +28,8 @@ o.bind("CTRL + SHIFT + ESCAPE", "Task manager", "uwsm-app -- missioncenter")
 
 -- Win+Tab: Task View (windows of this desktop, all desktops)
 hl.unbind("SUPER + TAB")
-o.bind("SUPER + TAB", "Task view", "omarchy-shell -q benzodock taskView")
+o.bind("SUPER + TAB", "Task view", LEAVE_GAME .. "omarchy-shell -q benzodock taskView")
 
 -- Win+N: notifications and the calendar, like the Windows 11 notification center
 hl.unbind("SUPER + N")
-o.bind("SUPER + N", "Notification center", "omarchy-shell notifications showHistory; omarchy-shell omarchy.clock open")
+o.bind("SUPER + N", "Notification center", LEAVE_GAME .. "omarchy-shell notifications showHistory; omarchy-shell omarchy.clock open")
