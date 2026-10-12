@@ -1105,9 +1105,10 @@ Item {
           NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
         }
 
-        // swallow clicks on the panel background
+        // a click on the panel next to the windows (not on a card) dismisses it
         MouseArea {
           anchors.fill: parent
+          onClicked: root.assist = null
         }
 
         Text {
