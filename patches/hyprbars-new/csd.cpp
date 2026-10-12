@@ -16,6 +16,7 @@
 #include <vector>
 
 #include <hyprland/src/desktop/view/Window.hpp>
+#include <hyprland/src/protocols/core/Compositor.hpp>
 
 #define private public
 #include <hyprland/src/protocols/XDGShell.hpp>
@@ -49,9 +50,26 @@ bool clientDrawsOwnDecorations(PHLWINDOW w) {
     const auto& DECOS = PROTO::xdgDecoration->m_decorations;
     const auto  IT    = DECOS.find(RES);
 
-    // Never asked for server-side decorations: the client draws its own frame.
-    if (IT == DECOS.end())
-        return true;
+    if (IT != DECOS.end())
+        return IT->second->mostRecentlyRequested == ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
 
-    return IT->second->mostRecentlyRequested == ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
+    // No decoration object for this window. GTK4 / libadwaita apps bind a
+    // decoration manager and never ask: they draw their own frame. A client
+    // that never even looked at the decoration protocols (imv, minimal
+    // viewers) has no frame at all and gets ours.
+    const auto SURF   = w->resource();
+    wl_client* CLIENT = SURF ? SURF->client() : nullptr;
+    if (!CLIENT)
+        return true;
+    for (const auto& m : PROTO::xdgDecoration->m_managers) {
+        if (m && m->client() == CLIENT)
+            return true;
+    }
+    if (PROTO::serverDecorationKDE) {
+        for (const auto& m : PROTO::serverDecorationKDE->m_managers) {
+            if (m && m->client() == CLIENT)
+                return true;
+        }
+    }
+    return false;
 }
