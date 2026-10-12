@@ -1123,6 +1123,7 @@ Item {
         }
 
         Flickable {
+          id: assistFlick
           anchors.top: assistTitle.bottom
           anchors.topMargin: 18
           anchors.bottom: parent.bottom
@@ -1133,6 +1134,20 @@ Item {
           // center the cards vertically while they fit
           topMargin: Math.max(0, (height - cards.implicitHeight) / 2 - assistTitle.height)
           clip: true
+          // only scroll when the cards don't fit; otherwise it would swallow
+          // clicks next to the cards
+          interactive: contentHeight > height
+
+          // a click between / around the cards dismisses, like the panel itself
+          MouseArea {
+            parent: assistFlick.contentItem
+            z: -1
+            x: 0
+            y: -assistFlick.topMargin
+            width: assistFlick.width
+            height: Math.max(assistFlick.height, assistFlick.contentHeight + assistFlick.topMargin)
+            onClicked: root.assist = null
+          }
 
           Flow {
             id: cards
