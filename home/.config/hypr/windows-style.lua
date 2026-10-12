@@ -70,6 +70,18 @@ hl.on("window.open", function(w)
 end)
 hl.on("window.active", raise)
 
+-- When a shell surface (the desktop, a menu) gives the keyboard back, Hyprland
+-- refocuses the last window, even a minimized one: that is not the window
+-- asking for attention, so it must stay minimized. Remember whether the
+-- focus came from "no window".
+local focus_from_nothing = false
+local minimizing_all = false
+local last_active = nil
+hl.on("window.active", function(w)
+  focus_from_nothing = last_active == nil
+  last_active = w
+end)
+
 -- Minimized windows live on special:minimized, which must never be shown.
 -- Hyprland opens it when something focuses a minimized window (an app asking
 -- for attention, a notification click...): restore that window instead, like
@@ -80,12 +92,33 @@ hl.on("workspace.special_active", function(ws, mon)
   end
   local w = hl.get_active_window()
   hl.dispatch(hl.dsp.workspace.toggle_special("minimized"))
+  if focus_from_nothing or minimizing_all then
+    return -- only a refocus, see above
+  end
   if w ~= nil and w.workspace ~= nil and w.workspace.name == "special:minimized" and mon.active_workspace ~= nil then
     local target = "address:" .. w.address
     hl.dispatch(hl.dsp.window.move({ workspace = tostring(mon.active_workspace.id), window = target }))
     hl.dispatch(hl.dsp.focus({ window = target }))
   end
 end)
+
+-- A click on the bare desktop: every window on that monitor's current
+-- workspace goes down to the dock. While they go, Hyprland focuses the next
+-- one, which must not bring it back up. Called by the desktop:
+--   hyprctl repl 'benzo_minimize_all("HDMI-A-1")'
+function benzo_minimize_all(monitor_name)
+  minimizing_all = true
+  for _, w in ipairs(hl.get_windows()) do
+    local m = w.monitor
+    if w.mapped and m ~= nil and m.name == monitor_name and w.workspace ~= nil
+      and m.active_workspace ~= nil and w.workspace.id == m.active_workspace.id then
+      hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:" .. w.address }))
+    end
+  end
+  hl.timer(function()
+    minimizing_all = false
+  end, { timeout = 300, type = "oneshot" })
+end
 
 -- Never lose a title bar off the top of the screen (like Windows): new windows
 -- are fitted into the free area of their monitor (shrunk if they are too big),

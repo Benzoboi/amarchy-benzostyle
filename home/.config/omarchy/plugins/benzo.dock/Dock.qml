@@ -280,14 +280,10 @@ Item {
   }
 
   // a click on the bare desktop: every window on that screen's current
-  // workspace goes down to the dock (asks Hyprland directly, which knows the
-  // workspace of every window for sure)
+  // workspace goes down to the dock (done in windows-style.lua, so the
+  // minimized-window guard knows not to bring them back)
   function minimizeAll(monitorName) {
-    var script = 'ws=$(hyprctl -j monitors | jq -r --arg m "$1" \'.[] | select(.name == $m) | .activeWorkspace.id\'); '
-      + '[ -n "$ws" ] || exit 0; '
-      + 'hyprctl -j clients | jq -r --argjson w "$ws" \'.[] | select(.workspace.id == $w) | .address\' | '
-      + 'while read -r a; do hyprctl dispatch "hl.dsp.window.move({ workspace = \\"$2\\", follow = false, window = \\"address:$a\\" })"; done'
-    Util.execArgv(["sh", "-c", script, "sh", monitorName, root.minimizedWorkspace])
+    Util.execArgv(["hyprctl", "repl", "benzo_minimize_all(\"" + monitorName + "\")"])
   }
 
   function focusWindow(toplevel) {

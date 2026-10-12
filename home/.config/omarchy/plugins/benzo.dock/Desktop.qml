@@ -673,9 +673,18 @@ Item {
       // Keyboard (Delete, F2, Ctrl+C...) only while the pointer is over the bare
       // desktop: moving onto any window gives the keyboard back to the apps, so
       // typing never sticks to the desktop. Exclusive while renaming.
+      // With no window on screen the desktop keeps it: giving it back would make
+      // Hyprland refocus the last window, a minimized one, and bring it back.
       WlrLayershell.keyboardFocus: !deskWin.main ? WlrKeyboardFocus.None
         : desk.renaming !== "" ? WlrKeyboardFocus.Exclusive
-        : (deskPointer.hovered || desk.textEntry) && !desk.releasing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        : (deskPointer.hovered || desk.textEntry || deskWin.bare) && !desk.releasing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+
+      // no window on this screen's current workspace
+      readonly property bool bare: {
+        var name = deskWin.modelData.name
+        var mon = Hyprland.monitors.values.filter(function(m) { return m.name === name })[0]
+        return !!mon && !!mon.activeWorkspace && mon.activeWorkspace.toplevels.values.length === 0
+      }
 
       HoverHandler {
         id: deskPointer
