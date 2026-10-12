@@ -13,8 +13,9 @@ import qs.Commons
 //    double click opens, drag rearranges, drag onto the dock pins it
 //  - right click on an icon: open, pin, rename, delete
 //  - right click on the desktop: the basics (apps, terminal, new folder, ...)
-//  - select with a frame or Ctrl+click; right click on a selection acts on all
-//    of it; Delete, F2, Enter, Ctrl+A, Ctrl+C, Ctrl+V
+//  - select with a frame or Ctrl+click; the selection drags, pins, deletes and
+//    opens together (right click on it acts on all); Delete, F2, Enter,
+//    Ctrl+A, Ctrl+C, Ctrl+V
 //  - folders can be colored (right click on a folder)
 //  - files dragged in from the file manager land here (or in a folder icon);
 //    file operations go through ~/.local/bin/benzo-files
@@ -257,6 +258,52 @@ Item {
     desk.savePositions()
   }
 
+  // dragging one of several selected icons moves the whole selection
+  property bool groupDrag: false
+  property real groupDx: 0
+  property real groupDy: 0
+
+  function selectionCount() {
+    return Object.keys(desk.selection).length
+  }
+
+  // Shift the selected icons by (dc, dr) cells; icons in the way move to free cells.
+  function moveGroup(names, dc, dr) {
+    if (dc === 0 && dr === 0) return
+    var rows = desk.rows()
+    var cur = desk.cells
+    var moving = {}
+    names.forEach(function(n) { moving[n] = true })
+    var next = {}
+    var taken = {}
+    names.forEach(function(n) {
+      var c = cur[n] || { c: 0, r: 0 }
+      var cell = { c: Math.max(0, c.c + dc), r: Math.max(0, Math.min(rows - 1, c.r + dr)) }
+      next[n] = cell
+      taken[cell.c + "," + cell.r] = true
+    })
+    var bumped = []
+    for (var k in cur) {
+      if (moving[k]) continue
+      if (taken[cur[k].c + "," + cur[k].r]) bumped.push(k)
+      else {
+        next[k] = cur[k]
+        taken[cur[k].c + "," + cur[k].r] = true
+      }
+    }
+    var c = 0, r = 0
+    bumped.forEach(function(k) {
+      while (taken[c + "," + r]) {
+        r++
+        if (r >= rows) { r = 0; c++ }
+      }
+      next[k] = { c: c, r: r }
+      taken[c + "," + r] = true
+    })
+    desk.positions = next
+    desk.savePositions()
+  }
+
   function rename(oldName, newName) {
     desk.renaming = ""
     newName = String(newName).trim()
@@ -476,9 +523,17 @@ Item {
           }
           desk.selection = next
         }
-        onReleased: banding = false
+        // the click that ends a frame selection must not clear it
+        property bool justBanded: false
+        onReleased: {
+          justBanded = banding
+          banding = false
+        }
         onClicked: function(event) {
-          if (banding) return
+          if (justBanded) {
+            justBanded = false
+            return
+          }
           if (!(event.modifiers & Qt.ControlModifier)) desk.selection = {}
           if (event.button === Qt.RightButton) deskWin.openMenu(event.x, event.y, desk.desktopActions)
           else deskWin.menuOpen = false
@@ -535,10 +590,22 @@ Item {
             icon.y = Qt.binding(function() { return desk.margin + icon.cell.r * desk.cellH })
           }
 
-          onYChanged: if (dragging) deskWin.overDock = y + iconImage.y + iconImage.height / 2 >= deskWin.dockTop
+          onYChanged: {
+            if (!dragging) return
+            deskWin.overDock = y + iconImage.y + iconImage.height / 2 >= deskWin.dockTop
+            if (desk.groupDrag) desk.groupDy = y - (desk.margin + cell.r * desk.cellH)
+          }
           width: desk.cellW - 6
           height: desk.cellH - 6
           z: dragging ? 10 : 0
+
+          // other selected icons follow the one being dragged
+          readonly property bool followsGroup: desk.groupDrag && isSelected && !dragging
+          transform: Translate {
+            x: icon.followsGroup ? desk.groupDx : 0
+            y: icon.followsGroup ? desk.groupDy : 0
+          }
+          onXChanged: if (dragging && desk.groupDrag) desk.groupDx = x - (desk.margin + cell.c * desk.cellW)
 
           Behavior on x {
             enabled: !icon.dragging
@@ -682,15 +749,29 @@ Item {
 
             drag.onActiveChanged: {
               if (drag.active) {
+                // dragging an unselected icon selects just that one
+                if (!icon.isSelected) desk.selectOnly([icon.fileName])
+                desk.groupDx = 0
+                desk.groupDy = 0
+                desk.groupDrag = desk.selectionCount() > 1
                 icon.dragging = true
                 return
               }
+              var group = desk.groupDrag
+              desk.groupDrag = false
               icon.dragging = false
               deskWin.overDock = false
-              if (icon.y + iconImage.y + iconImage.height / 2 >= deskWin.dockTop)
-                desk.pin(icon.fileName, icon.filePath, icon.fileIsDir)
-              else
+              if (icon.y + iconImage.y + iconImage.height / 2 >= deskWin.dockTop) {
+                if (group) desk.selectedItems().forEach(function(it) { desk.pin(it.name, it.path, it.isDir) })
+                else desk.pin(icon.fileName, icon.filePath, icon.fileIsDir)
+              } else if (group) {
+                var target = desk.cellAt(icon.x, icon.y)
+                desk.moveGroup(Object.keys(desk.selection), target.c - icon.cell.c, target.r - icon.cell.r)
+              } else {
                 desk.moveTo(icon.fileName, desk.cellAt(icon.x, icon.y))
+              }
+              desk.groupDx = 0
+              desk.groupDy = 0
               icon.snapBack()
             }
 
