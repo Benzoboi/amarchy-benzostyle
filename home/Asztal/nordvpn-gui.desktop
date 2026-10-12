@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=NordVPN
+Icon=nordvpn-gui.png
+Exec=gtk-launch nordvpn-gui

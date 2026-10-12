@@ -7,6 +7,7 @@ import Quickshell.Hyprland
 import Quickshell.Wayland
 import Quickshell.Io
 import qs.Commons
+import "WidgetGrid.js" as WidgetGrid
 
 // Windows-style desktop, on a layer above the wallpaper and below every window:
 //  - icons for everything in ~/Asztal (apps from .desktop files, folders, files);
@@ -17,7 +18,7 @@ import qs.Commons
 //    opens together (right click on it acts on all); Delete, F2, Enter,
 //    Ctrl+A, Ctrl+C, Ctrl+V
 //  - folders can be colored (right click on a folder)
-//  - widgets (MediaWidget.qml, ClockWidget.qml): "Widget hozzáadása" in the
+//  - widgets (MediaWidget, ClockWidget, DiscordWidget, NordVpnWidget): "Widget hozzáadása" in the
 //    desktop menu; drag to move, corner grip to resize (both snap to the icon
 //    grid and never overlap another widget), right click to remove; kept in
 //    widgets.json
@@ -236,17 +237,7 @@ Item {
 
   // Saved positions first, then the rest top-down, left to right (like Windows).
   // grid cells covered by widgets ("c,r" -> true): icons stay out of them
-  readonly property var widgetCells: {
-    var out = {}
-    desk.widgets.forEach(function(w) {
-      var b = desk.widgetBox(w)
-      var c0 = Math.round((b.x - desk.margin) / desk.cellW), r0 = Math.round((b.y - desk.margin) / desk.cellH)
-      var cols = Math.round((b.w + 6) / desk.cellW), rows = Math.round((b.h + 6) / desk.cellH)
-      for (var c = c0; c < c0 + cols; c++)
-        for (var r = r0; r < r0 + rows; r++) out[c + "," + r] = true
-    })
-    return out
-  }
+  readonly property var widgetCells: WidgetGrid.widgetCells(desk.widgets, "")
 
   readonly property var cells: {
     var count = files.count
@@ -321,6 +312,10 @@ Item {
   // Shift the selected icons by (dc, dr) cells; icons in the way move to free cells.
   function moveGroup(names, dc, dr) {
     if (dc === 0 && dr === 0) return
+    for (var i = 0; i < names.length; i++) {
+      var from = desk.cells[names[i]]
+      if (from && desk.widgetCells[(from.c + dc) + "," + (from.r + dr)]) return // a widget is in the way
+    }
     var rows = desk.rows()
     var cur = desk.cells
     var moving = {}
@@ -430,44 +425,62 @@ Item {
   }
 
   // ---- widgets ----
+  // Widgets sit on the icon grid, stored in cells: { id, type, c, r, cols,
+  // rows, config? }. The layout rules live in WidgetGrid.js (unit tested):
+  // a widget dropped on a taken spot goes back where it was, a resize stops
+  // at the first neighbour, and nothing ever changes another widget.
 
   readonly property var widgetTypes: [
     { type: "media", label: "Zenelejátszó (Spotify)", glyph: "󰎆" },
     { type: "clock", label: "Óra", glyph: "󰥔" },
-    { type: "discord", label: "Discord szerver", glyph: "󰙯" }
+    { type: "discord", label: "Discord szerver", glyph: "󰙯" },
+    { type: "nordvpn", label: "NordVPN", glyph: "󰖂" }
   ]
-  readonly property var widgetFiles: ({ media: "MediaWidget.qml", clock: "ClockWidget.qml", discord: "DiscordWidget.qml" })
-  property var widgets: [] // [{ id, type, x, y, config? }] on the main screen
+  readonly property var widgetFiles: ({ media: "MediaWidget.qml", clock: "ClockWidget.qml", discord: "DiscordWidget.qml", nordvpn: "NordVpnWidget.qml" })
+  readonly property var widgetMinCells: ({ media: [3, 2], clock: [2, 1], discord: [3, 3], nordvpn: [3, 2] })
+  readonly property var widgetDefaultCells: ({ media: [4, 2], clock: [3, 1], discord: [3, 4], nordvpn: [3, 3] })
+
+  property var widgets: []
+
+  // the usable grid: full columns of the main screen, rows above the dock
+  readonly property var grid: ({
+    cols: Math.floor(((desk.mainScreen ? desk.mainScreen.width : 1920) - desk.margin) / desk.cellW),
+    rows: desk.rows()
+  })
+
+  // icon cells (to keep widgets off them)
+  readonly property var iconCells: {
+    var out = {}
+    for (var name in desk.cells) out[desk.cells[name].c + "," + desk.cells[name].r] = true
+    return out
+  }
+
+  function cellX(c) { return desk.margin + c * desk.cellW }
+  function cellY(r) { return desk.margin + r * desk.cellH }
+  function spanW(cols) { return cols * desk.cellW - 6 }
+  function spanH(rows) { return rows * desk.cellH - 6 }
 
   FileView {
     id: widgetsFile
     path: Quickshell.env("HOME") + "/.local/state/benzo-dock/widgets.json"
     printErrors: false
     onLoaded: {
+      var list = []
       try {
-        desk.widgets = JSON.parse(text())
+        list = JSON.parse(text())
       } catch (e) {
-        desk.widgets = []
+        list = []
       }
+      // older pixel entries become cells
+      desk.widgets = list.map(function(w) {
+        var d = desk.widgetDefaultCells[w.type] || [3, 2]
+        return WidgetGrid.fromPixels(w, desk.margin, desk.cellW, desk.cellH, d[0], d[1])
+      })
     }
   }
 
   function saveWidgets() {
     widgetsFile.setText(JSON.stringify(desk.widgets, null, 2) + "\n")
-  }
-
-  function addWidget(type, x, y) {
-    var id = type + "-" + Date.now()
-    var cells = desk.widgetDefaultCells[type] || [3, 2]
-    var w = desk.cellsW(cells[0]), h = desk.cellsH(cells[1])
-    var spot = desk.freeSpot(id, desk.snapX(x), desk.snapY(y), w, h) || { x: desk.snapX(x), y: desk.snapY(y) }
-    desk.widgets = desk.widgets.concat([{ id: id, type: type, x: spot.x, y: spot.y, w: w, h: h }])
-    desk.saveWidgets()
-  }
-
-  function removeWidget(id) {
-    desk.widgets = desk.widgets.filter(function(w) { return w.id !== id })
-    desk.saveWidgets()
   }
 
   function updateWidget(id, change) {
@@ -481,91 +494,32 @@ Item {
     desk.saveWidgets()
   }
 
-  // ---- widgets never overlap ----
-
-  function widgetBox(w) {
-    var cells = desk.widgetDefaultCells[w.type] || [3, 2]
-    return { x: w.x, y: w.y, w: w.w || desk.cellsW(cells[0]), h: w.h || desk.cellsH(cells[1]) }
-  }
-
-  function boxesOverlap(a, b) {
-    return a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1
-  }
-
-  // does a box (x, y, w, h) hit another widget than `id`?
-  function hitsWidget(id, box) {
-    if (desk.widgets.some(function(w) { return w.id !== id && desk.boxesOverlap(box, desk.widgetBox(w)) })) return true
-    // and desktop icons
-    for (var name in desk.cells) {
-      var c = desk.cells[name]
-      var icon = { x: desk.margin + c.c * desk.cellW, y: desk.margin + c.r * desk.cellH, w: desk.cellW - 6, h: desk.cellH - 6 }
-      if (desk.boxesOverlap(box, icon)) return true
+  function widgetById(id) {
+    for (var i = 0; i < desk.widgets.length; i++) {
+      if (desk.widgets[i].id === id) return desk.widgets[i]
     }
-    return false
+    return null
   }
 
-  readonly property real deskWidth: desk.mainScreen ? desk.mainScreen.width : 1920
-  readonly property real deskBottom: (desk.mainScreen ? desk.mainScreen.height : 1080) - 70
-
-  // the free grid spot nearest to (x, y) for a w x h widget, or null
-  function freeSpot(id, x, y, w, h) {
-    var best = null, bestDist = Infinity
-    for (var r = 0; desk.margin + r * desk.cellH + h <= desk.deskBottom; r++) {
-      for (var c = 0; desk.margin + c * desk.cellW + w <= desk.deskWidth - 6; c++) {
-        var box = { x: desk.margin + c * desk.cellW, y: desk.margin + r * desk.cellH, w: w, h: h }
-        var d = Math.pow(box.x - x, 2) + Math.pow(box.y - y, 2)
-        if (d < bestDist && !desk.hitsWidget(id, box)) {
-          best = box
-          bestDist = d
-        }
-      }
-    }
-    return best
+  function addWidget(type, x, y) {
+    var size = desk.widgetDefaultCells[type] || [3, 2]
+    var c = Math.max(0, Math.round((x - desk.margin) / desk.cellW))
+    var r = Math.max(0, Math.round((y - desk.margin) / desk.cellH))
+    var spot = WidgetGrid.nearestFree(desk.grid, desk.widgets, desk.iconCells, "", c, r, size[0], size[1])
+    if (!spot) return
+    desk.widgets = desk.widgets.concat([{ id: type + "-" + Date.now(), type: type, c: spot.c, r: spot.r, cols: size[0], rows: size[1] }])
+    desk.saveWidgets()
   }
 
-  function moveWidget(id, x, y) {
-    var current = desk.widgets.filter(function(w) { return w.id === id })[0]
-    if (!current) return
-    var b = desk.widgetBox(current)
-    var spot = desk.freeSpot(id, desk.snapX(x), desk.snapY(y), b.w, b.h)
-    // nowhere free: stay where it was
-    if (!spot) spot = { x: current.x, y: current.y }
-    desk.updateWidget(id, { x: spot.x, y: spot.y })
-  }
-
-  // Resize to cols x rows, shrinking (width first) until it no longer hits a
-  // neighbour; keeps the old size if even the minimum doesn't fit.
-  function resizeWidget(id, cols, rows, minCols, minRows) {
-    var current = desk.widgets.filter(function(w) { return w.id === id })[0]
-    if (!current) return
-    while (true) {
-      var box = { x: current.x, y: current.y, w: desk.cellsW(cols), h: desk.cellsH(rows) }
-      var inside = box.x + box.w <= desk.deskWidth - 6 && box.y + box.h <= desk.deskBottom
-      if (inside && !desk.hitsWidget(id, box)) {
-        desk.updateWidget(id, { w: box.w, h: box.h })
-        return
-      }
-      if (cols > minCols) cols--
-      else if (rows > minRows) rows--
-      else break
-    }
-    desk.updateWidget(id, {}) // snap back to the saved size
+  function removeWidget(id) {
+    desk.widgets = desk.widgets.filter(function(w) { return w.id !== id })
+    desk.saveWidgets()
   }
 
   // per-widget settings (e.g. the Discord server ID)
   function setWidgetConfig(id, config) {
     desk.updateWidget(id, { config: config })
   }
-
-  // Widgets live on the icon grid: position and size snap to whole cells.
-  // Minimum size per type, in cells (columns x rows).
-  readonly property var widgetMinCells: ({ media: [3, 2], clock: [2, 1], discord: [3, 3] })
-  readonly property var widgetDefaultCells: ({ media: [4, 2], clock: [3, 1], discord: [3, 4] })
-
-  function snapX(x) { return desk.margin + Math.max(0, Math.round((x - desk.margin) / desk.cellW)) * desk.cellW }
-  function snapY(y) { return desk.margin + Math.max(0, Math.round((y - desk.margin) / desk.cellH)) * desk.cellH }
-  function cellsW(cols) { return cols * desk.cellW - 6 }
-  function cellsH(rows) { return rows * desk.cellH - 6 }
 
   function widgetChoices(x, y) {
     return [{ title: "Widget hozzáadása" }].concat(desk.widgetTypes.map(function(t) {
@@ -996,26 +950,40 @@ Item {
       }
 
       // ---- widgets ----
+      // Index-based, so updating one widget doesn't rebuild the others.
 
       Repeater {
-        model: deskWin.main ? desk.widgets : []
+        model: deskWin.main ? desk.widgets.length : 0
 
         Item {
           id: widget
-          required property var modelData
+          required property int index
+          readonly property var w: desk.widgets[index] || ({ id: "", type: "", c: 0, r: 0, cols: 1, rows: 1 })
+          readonly property var minCells: desk.widgetMinCells[w.type] || [2, 1]
 
-          readonly property var minCells: desk.widgetMinCells[modelData.type] || [2, 1]
-
-          // never past the screen's right / bottom edge
-          x: Math.min(modelData.x, deskWin.width - width - 8)
-          y: Math.min(modelData.y, deskWin.dockTop - height)
-          z: resizing || widgetDrag.active ? 8 : 5
-          // saved size, or the widget's own size snapped up to whole cells
-          width: modelData.w || desk.cellsW((desk.widgetDefaultCells[modelData.type] || minCells)[0])
-          height: modelData.h || desk.cellsH((desk.widgetDefaultCells[modelData.type] || minCells)[1])
-
+          // live state while dragging / resizing (in cells)
+          property int dragC: w.c
+          property int dragR: w.r
+          property int sizeCols: w.cols
+          property int sizeRows: w.rows
           property bool resizing: false
-          readonly property bool showChrome: widgetHover.hovered || resizing || widgetDrag.active
+          readonly property bool moving: widgetDrag.active
+          readonly property bool spotFree: WidgetGrid.fits(desk.grid, desk.widgets, desk.iconCells, w.id, dragC, dragR, w.cols, w.rows)
+
+          x: desk.cellX(moving ? dragC : w.c)
+          y: desk.cellY(moving ? dragR : w.r)
+          width: desk.spanW(resizing ? sizeCols : w.cols)
+          height: desk.spanH(resizing ? sizeRows : w.rows)
+          z: moving || resizing ? 8 : 5
+
+          Behavior on x {
+            enabled: !widget.moving
+            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+          }
+          Behavior on y {
+            enabled: !widget.moving
+            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+          }
 
           HoverHandler {
             id: widgetHover
@@ -1024,63 +992,60 @@ Item {
           Loader {
             id: loader
             anchors.fill: parent
-            source: desk.widgetFiles[widget.modelData.type] || ""
+            source: desk.widgetFiles[widget.w.type] || ""
             onLoaded: {
-              if ("widgetConfig" in item) item.widgetConfig = Qt.binding(function() { return widget.modelData.config || {} })
-              if ("saveConfig" in item) item.saveConfig = function(config) { desk.setWidgetConfig(widget.modelData.id, config) }
+              if ("widgetConfig" in item) item.widgetConfig = Qt.binding(function() { return widget.w.config || {} })
+              if ("saveConfig" in item) item.saveConfig = function(config) { desk.setWidgetConfig(widget.w.id, config) }
             }
           }
 
-          // drag anywhere on the widget to move it (buttons still click)
-          // drag: the widget jumps from cell to cell, always on the grid
-          property real dragStartX: 0
-          property real dragStartY: 0
-
+          // drag: jumps cell by cell; a taken spot shows red and sends it back on drop
           DragHandler {
             id: widgetDrag
             target: null
             enabled: !widget.resizing
             onActiveChanged: {
               if (active) {
-                widget.dragStartX = widget.x
-                widget.dragStartY = widget.y
-              } else {
-                desk.moveWidget(widget.modelData.id, widget.x, widget.y)
+                widget.dragC = widget.w.c
+                widget.dragR = widget.w.r
+                return
               }
+              var spot = WidgetGrid.dropAt(desk.grid, desk.widgets, desk.iconCells, widget.w, widget.dragC, widget.dragR)
+              if (spot.c !== widget.w.c || spot.r !== widget.w.r) desk.updateWidget(widget.w.id, { c: spot.c, r: spot.r })
             }
             onTranslationChanged: {
               if (!active) return
-              widget.x = Math.max(desk.margin, Math.min(desk.snapX(widget.dragStartX + translation.x), desk.snapX(deskWin.width - widget.width - desk.cellW)))
-              widget.y = Math.max(desk.margin, Math.min(desk.snapY(widget.dragStartY + translation.y), desk.snapY(deskWin.dockTop - widget.height - desk.cellH)))
+              widget.dragC = Math.max(0, Math.min(desk.grid.cols - widget.w.cols, widget.w.c + Math.round(translation.x / desk.cellW)))
+              widget.dragR = Math.max(0, Math.min(desk.grid.rows - widget.w.rows, widget.w.r + Math.round(translation.y / desk.cellH)))
             }
           }
 
-          // red outline while the spot is taken (it moves to the nearest free one)
           Rectangle {
-            visible: (widgetDrag.active || widget.resizing)
-              && desk.hitsWidget(widget.modelData.id, { x: widget.x, y: widget.y, w: widget.width, h: widget.height })
+            visible: widget.moving
             anchors.fill: parent
             z: 20
             radius: 22
-            color: "transparent"
+            color: widget.spotFree ? "transparent" : Qt.rgba(0.9, 0.33, 0.3, 0.18)
             border.width: 2
-            border.color: "#e5534b"
+            border.color: widget.spotFree ? Color.accent : "#e5534b"
           }
 
-          // resize grip in the bottom-right corner
+          // resize grip: whole cells, never into a neighbour
           Rectangle {
             id: grip
-            visible: widget.showChrome
+            // the grip's own hover keeps it up (hovering it steals the widget's
+            // hover, which would hide it again: a flicker loop)
+            visible: widgetHover.hovered || gripMouse.containsMouse || widget.resizing
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: 4
             width: 22
             height: 22
             radius: 11
-            z: 10
-            color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, gripMouse.containsMouse || widget.resizing ? 0.95 : 0.7)
+            z: 30
+            color: Qt.rgba(Color.background.r, Color.background.g, Color.background.b, gripMouse.containsMouse || widget.resizing ? 0.95 : 0.75)
             border.width: 1
-            border.color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.25)
+            border.color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.3)
 
             Text {
               anchors.centerIn: parent
@@ -1098,28 +1063,30 @@ Item {
               hoverEnabled: true
               preventStealing: true
               cursorShape: Qt.SizeFDiagCursor
-              property point start
-              property real startW
-              property real startH
+              property real startX: 0
+              property real startY: 0
               onPressed: function(e) {
-                start = mapToItem(deskWin.contentItem, e.x, e.y)
-                startW = widget.width
-                startH = widget.height
+                var p = mapToItem(deskWin.contentItem, e.x, e.y)
+                startX = p.x
+                startY = p.y
+                widget.sizeCols = widget.w.cols
+                widget.sizeRows = widget.w.rows
                 widget.resizing = true
               }
               onPositionChanged: function(e) {
                 if (!pressed) return
                 var p = mapToItem(deskWin.contentItem, e.x, e.y)
-                var cols = Math.max(widget.minCells[0], Math.round((startW + p.x - start.x + 6) / desk.cellW))
-                var rows = Math.max(widget.minCells[1], Math.round((startH + p.y - start.y + 6) / desk.cellH))
-                widget.width = desk.cellsW(cols)
-                widget.height = desk.cellsH(rows)
+                var size = WidgetGrid.clampSize(desk.grid, desk.widgets, desk.iconCells, widget.w,
+                  widget.w.cols + Math.round((p.x - startX) / desk.cellW),
+                  widget.w.rows + Math.round((p.y - startY) / desk.cellH),
+                  widget.minCells[0], widget.minCells[1])
+                widget.sizeCols = size.cols
+                widget.sizeRows = size.rows
               }
               onReleased: {
-                var cols = Math.max(widget.minCells[0], Math.round((widget.width + 6) / desk.cellW))
-                var rows = Math.max(widget.minCells[1], Math.round((widget.height + 6) / desk.cellH))
+                var cols = widget.sizeCols, rows = widget.sizeRows
                 widget.resizing = false
-                desk.resizeWidget(widget.modelData.id, cols, rows, widget.minCells[0], widget.minCells[1])
+                if (cols !== widget.w.cols || rows !== widget.w.rows) desk.updateWidget(widget.w.id, { cols: cols, rows: rows })
               }
             }
           }
@@ -1129,11 +1096,11 @@ Item {
             onTapped: function(point) {
               var p = widget.mapToItem(deskWin.contentItem, point.position.x, point.position.y)
               var items = []
-              if (widget.modelData.type === "discord" && widget.modelData.config && widget.modelData.config.guild)
-                items.push({ label: "Szerver módosítása", glyph: "󰏫", run: function() { desk.setWidgetConfig(widget.modelData.id, {}) } })
+              if (widget.w.type === "discord" && widget.w.config && widget.w.config.guild)
+                items.push({ label: "Szerver módosítása", glyph: "󰏫", run: function() { desk.setWidgetConfig(widget.w.id, {}) } })
               if (loader.item && typeof loader.item.refresh === "function")
                 items.push({ label: "Frissítés", glyph: "󰑐", run: function() { loader.item.refresh() } })
-              items.push({ label: "Widget eltávolítása", glyph: "󰆴", danger: true, run: function() { desk.removeWidget(widget.modelData.id) } })
+              items.push({ label: "Widget eltávolítása", glyph: "󰆴", danger: true, run: function() { desk.removeWidget(widget.w.id) } })
               deskWin.openMenu(p.x, p.y, items)
             }
           }
