@@ -72,5 +72,13 @@
       "user": "benzo",
       "domain": "Benzoszero"
     }
+  },
+  {
+    "id": "system-1791811657027",
+    "type": "system",
+    "c": 7,
+    "r": 0,
+    "cols": 3,
+    "rows": 2
   }
 ]
