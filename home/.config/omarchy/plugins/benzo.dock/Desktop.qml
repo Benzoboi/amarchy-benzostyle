@@ -416,9 +416,11 @@ Item {
 
   readonly property var widgetTypes: [
     { type: "media", label: "Zenelejátszó (Spotify)", glyph: "󰎆" },
-    { type: "clock", label: "Óra", glyph: "󰥔" }
+    { type: "clock", label: "Óra", glyph: "󰥔" },
+    { type: "discord", label: "Discord szerver", glyph: "󰙯" }
   ]
-  property var widgets: [] // [{ id, type, x, y }] on the main screen
+  readonly property var widgetFiles: ({ media: "MediaWidget.qml", clock: "ClockWidget.qml", discord: "DiscordWidget.qml" })
+  property var widgets: [] // [{ id, type, x, y, config? }] on the main screen
 
   FileView {
     id: widgetsFile
@@ -448,11 +450,24 @@ Item {
     desk.saveWidgets()
   }
 
-  function moveWidget(id, x, y) {
+  function updateWidget(id, change) {
     desk.widgets = desk.widgets.map(function(w) {
-      return w.id === id ? { id: w.id, type: w.type, x: Math.round(x), y: Math.round(y) } : w
+      if (w.id !== id) return w
+      var next = {}
+      for (var k in w) next[k] = w[k]
+      for (var c in change) next[c] = change[c]
+      return next
     })
     desk.saveWidgets()
+  }
+
+  function moveWidget(id, x, y) {
+    desk.updateWidget(id, { x: Math.round(x), y: Math.round(y) })
+  }
+
+  // per-widget settings (e.g. the Discord server ID)
+  function setWidgetConfig(id, config) {
+    desk.updateWidget(id, { config: config })
   }
 
   function widgetChoices(x, y) {
@@ -901,8 +916,11 @@ Item {
           Loader {
             id: loader
             anchors.fill: parent
-            source: widget.modelData.type === "media" ? "MediaWidget.qml"
-              : widget.modelData.type === "clock" ? "ClockWidget.qml" : ""
+            source: desk.widgetFiles[widget.modelData.type] || ""
+            onLoaded: {
+              if ("widgetConfig" in item) item.widgetConfig = Qt.binding(function() { return widget.modelData.config || {} })
+              if ("saveConfig" in item) item.saveConfig = function(config) { desk.setWidgetConfig(widget.modelData.id, config) }
+            }
           }
 
           // drag anywhere on the widget to move it (buttons still click)
@@ -918,9 +936,13 @@ Item {
             acceptedButtons: Qt.RightButton
             onTapped: function(point) {
               var p = widget.mapToItem(deskWin.contentItem, point.position.x, point.position.y)
-              deskWin.openMenu(p.x, p.y, [
-                { label: "Widget eltávolítása", glyph: "󰆴", danger: true, run: function() { desk.removeWidget(widget.modelData.id) } }
-              ])
+              var items = []
+              if (widget.modelData.type === "discord" && widget.modelData.config && widget.modelData.config.guild)
+                items.push({ label: "Szerver módosítása", glyph: "󰏫", run: function() { desk.setWidgetConfig(widget.modelData.id, {}) } })
+              if (loader.item && typeof loader.item.refresh === "function")
+                items.push({ label: "Frissítés", glyph: "󰑐", run: function() { loader.item.refresh() } })
+              items.push({ label: "Widget eltávolítása", glyph: "󰆴", danger: true, run: function() { desk.removeWidget(widget.modelData.id) } })
+              deskWin.openMenu(p.x, p.y, items)
             }
           }
         }
