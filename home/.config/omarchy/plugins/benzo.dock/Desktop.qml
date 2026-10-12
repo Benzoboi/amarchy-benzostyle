@@ -284,6 +284,15 @@ Item {
   property bool groupDrag: false
   property real groupDx: 0
   property real groupDy: 0
+  // right after a group drop: the followers jump straight to their new cells
+  // (no slide back from the old ones)
+  property bool groupSettling: false
+
+  Timer {
+    id: settleTimer
+    interval: 30
+    onTriggered: desk.groupSettling = false
+  }
 
   function selectionCount() {
     return Object.keys(desk.selection).length
@@ -506,11 +515,16 @@ Item {
 
       WlrLayershell.namespace: "benzo-desktop"
       WlrLayershell.layer: WlrLayer.Bottom
-      // keyboard when the desktop is clicked (Delete, F2, Ctrl+C...), exclusive
-      // while renaming; whenever a window becomes active the desktop briefly
-      // drops keyboard access, so typing never sticks to it after clicking an app
-      WlrLayershell.keyboardFocus: !deskWin.main || desk.releasing ? WlrKeyboardFocus.None
-        : desk.renaming !== "" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+      // Keyboard (Delete, F2, Ctrl+C...) only while the pointer is over the bare
+      // desktop: moving onto any window gives the keyboard back to the apps, so
+      // typing never sticks to the desktop. Exclusive while renaming.
+      WlrLayershell.keyboardFocus: !deskWin.main ? WlrKeyboardFocus.None
+        : desk.renaming !== "" ? WlrKeyboardFocus.Exclusive
+        : deskPointer.hovered && !desk.releasing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+
+      HoverHandler {
+        id: deskPointer
+      }
 
       // the bare desktop: click clears the selection, drag draws a selection frame
       MouseArea {
@@ -631,11 +645,11 @@ Item {
           onXChanged: if (dragging && desk.groupDrag) desk.groupDx = x - (desk.margin + cell.c * desk.cellW)
 
           Behavior on x {
-            enabled: !icon.dragging
+            enabled: !icon.dragging && !(desk.groupSettling && icon.isSelected)
             NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
           }
           Behavior on y {
-            enabled: !icon.dragging
+            enabled: !icon.dragging && !(desk.groupSettling && icon.isSelected)
             NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
           }
 
@@ -789,7 +803,9 @@ Item {
                 else desk.pin(icon.fileName, icon.filePath, icon.fileIsDir)
               } else if (group) {
                 var target = desk.cellAt(icon.x, icon.y)
+                desk.groupSettling = true
                 desk.moveGroup(Object.keys(desk.selection), target.c - icon.cell.c, target.r - icon.cell.r)
+                settleTimer.restart()
               } else {
                 desk.moveTo(icon.fileName, desk.cellAt(icon.x, icon.y))
               }
