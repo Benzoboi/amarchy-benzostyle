@@ -240,10 +240,30 @@ Item {
     return result
   }
 
-  function hasUnpinned() {
+  // Each screen's dock shows the windows on that screen (like Windows'
+  // "taskbar where the window is open"); pinned apps are on every dock.
+  // A minimized window lives on the special workspace's screen, so the screen
+  // it was on before is remembered.
+  property var lastMonitor: ({}) // address -> screen name while it was visible
+
+  function monitorOf(toplevel) {
+    var name = toplevel.monitor ? toplevel.monitor.name : ""
+    var key = root.normAddress(toplevel.address)
+    if (!root.isMinimized(toplevel)) {
+      if (name) root.lastMonitor[key] = name
+      return name
+    }
+    return root.lastMonitor[key] || name
+  }
+
+  function onScreen(toplevel, screenName) {
+    return Quickshell.screens.length < 2 || root.monitorOf(toplevel) === screenName
+  }
+
+  function hasUnpinned(screenName) {
     var values = Hyprland.toplevels.values
     for (var i = 0; i < values.length; i++) {
-      if (root.isUnpinned(values[i])) return true
+      if (root.isUnpinned(values[i]) && root.onScreen(values[i], screenName)) return true
     }
     return false
   }
@@ -1011,7 +1031,12 @@ Item {
               }
               menuOpen: dock.menuTarget !== null
               previewOpen: dock.previewOpen
-              readonly property var windows: { Hyprland.toplevels.values; return root.windowsFor(modelData) }
+              // this screen's windows of the app (all of them are still
+              // reachable: a click on the pin activates any of them)
+              readonly property var windows: {
+                Hyprland.toplevels.values
+                return root.windowsFor(modelData).filter(function(w) { return root.onScreen(w, dock.modelData.name) })
+              }
               label: root.pinName(modelData)
               source: root.pinIcon(modelData)
               running: windows.length > 0
@@ -1031,7 +1056,7 @@ Item {
           }
 
           Separator {
-            visible: { Hyprland.toplevels.values; return root.hasUnpinned() }
+            visible: { Hyprland.toplevels.values; return root.hasUnpinned(dock.modelData.name) }
           }
 
           Repeater {
@@ -1043,7 +1068,7 @@ Item {
               dropHandler: root.dropHandlerFor(null, modelData)
               menuOpen: dock.menuTarget !== null
               previewOpen: dock.previewOpen
-              visible: root.isUnpinned(modelData)
+              visible: root.isUnpinned(modelData) && root.onScreen(modelData, dock.modelData.name)
               label: modelData.title || root.appId(modelData)
               source: root.iconFor(modelData)
               running: true
