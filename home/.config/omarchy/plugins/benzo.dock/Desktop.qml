@@ -727,8 +727,13 @@ Item {
             return
           }
           if (!(event.modifiers & Qt.ControlModifier)) desk.selection = {}
-          if (event.button === Qt.RightButton) deskWin.openMenu(event.x, event.y, desk.desktopActions)
-          else deskWin.menuOpen = false
+          if (event.button === Qt.RightButton) {
+            deskWin.openMenu(event.x, event.y, desk.desktopActions)
+          } else if (deskWin.menuOpen) {
+            deskWin.menuOpen = false // the click only closes the menu
+          } else if (!(event.modifiers & Qt.ControlModifier)) {
+            desk.dock.minimizeAll(deskWin.modelData.name)
+          }
         }
       }
 
