@@ -41,6 +41,29 @@ hl.config({
   },
 })
 
+-- Games turn the view by warping the hidden cursor back to the middle every
+-- frame (X11 / XWayland games like CS2): while one is focused, warps are
+-- allowed, otherwise mouse look stands still. Everywhere else they stay off.
+local GAME_CLASSES = { "^cs2$", "^steam_app_", "^gamescope$" }
+
+local function is_game(w)
+  if w == nil or w.class == nil then
+    return false
+  end
+  for _, pattern in ipairs(GAME_CLASSES) do
+    if w.class:find(pattern) then
+      return true
+    end
+  end
+  return false
+end
+
+hl.on("window.active", function(w)
+  hl.config({ cursor = { no_warps = not is_game(w) } })
+end)
+-- and right away (a config reload while playing)
+hl.config({ cursor = { no_warps = not is_game(hl.get_active_window()) } })
+
 local function raise(w)
   if w ~= nil and w.floating then
     hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = "address:" .. w.address }))

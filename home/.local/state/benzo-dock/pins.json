@@ -1,5 +1,10 @@
 [
   {
+    "id": "foot",
+    "pattern": "^foot(client)?$",
+    "flags": ""
+  },
+  {
     "id": "org.gnome.Nautilus",
     "pattern": "^org\\.gnome\\.Nautilus$",
     "flags": ""
@@ -12,11 +17,6 @@
   {
     "id": "brave-browser",
     "pattern": "^brave-browser$",
-    "flags": ""
-  },
-  {
-    "id": "foot",
-    "pattern": "^foot(client)?$",
     "flags": ""
   },
   {
