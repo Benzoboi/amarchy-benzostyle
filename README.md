@@ -115,3 +115,10 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
   másolni, és átnevezéssel cserélni (a winsnapnél erre van a `make install`).
 - A `benzo.dock` és a `benzo.bar` módosításai csak `omarchy restart shell`
   után lépnek életbe.
+
+## Tesztek
+
+- `node tests/widgetgrid.test.js`: a widget-elrendezés szabályai (17 teszt)
+- `tests/widgets-e2e.sh`: valódi egérrel (virtuális pointer, `tests/vptr`)
+  végigpróbálja a widgetek húzását és átméretezését egy üres munkaterületen,
+  majd mindent visszaállít. Futás közben ~40 mp-ig ne nyúlj az egérhez.
