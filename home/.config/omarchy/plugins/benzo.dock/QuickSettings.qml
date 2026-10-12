@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Quickshell.Services.Pipewire
 import Quickshell.Wayland
 import qs.Commons
 
@@ -15,6 +16,36 @@ Item {
 
   property bool open: false
   property var state: ({})
+  property bool mixerOpen: false // the per-app volume list under the volume slider
+
+  // apps playing sound (PipeWire output streams), like the Windows volume mixer
+  readonly property var streams: {
+    var out = []
+    var nodes = Pipewire.nodes.values
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i]
+      if (n && n.isStream && n.isSink && n.audio) out.push(n) // playback (sink-side) streams
+    }
+    return out
+  }
+
+  PwObjectTracker { objects: qs.open ? qs.streams : [] }
+
+  function streamName(n) {
+    var p = n.properties || {}
+    return p["application.name"] || n.description || n.nickname || n.name || "Alkalmazás"
+  }
+
+  function streamIcon(n) {
+    var p = n.properties || {}
+    var names = [p["application.icon-name"], p["application.process.binary"], p["application.name"]]
+    for (var i = 0; i < names.length; i++) {
+      if (!names[i]) continue
+      var path = Quickshell.iconPath(String(names[i]).toLowerCase(), true)
+      if (path.length > 0) return path
+    }
+    return Quickshell.iconPath("audio-volume-high", true)
+  }
 
   function toggle() {
     qs.open = !qs.open
@@ -191,11 +222,90 @@ Item {
           }
         }
 
-        SliderRow {
-          glyph: qs.muted ? "󰖁" : qs.volume > 0.5 ? "󰕾" : "󰖀"
-          value: qs.volume
-          onGlyphClicked: qs.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
-          onMoved: function(v) { Util.execArgv(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", v.toFixed(2)]) }
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: 4
+
+          SliderRow {
+            glyph: qs.muted ? "󰖁" : qs.volume > 0.5 ? "󰕾" : "󰖀"
+            value: qs.volume
+            onGlyphClicked: qs.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
+            onMoved: function(v) { Util.execArgv(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", v.toFixed(2)]) }
+          }
+
+          // › opens the volume mixer, like Windows 11
+          IconButton {
+            glyph: qs.mixerOpen ? "󰅀" : "󰅂"
+            tip: "Hangerőkeverő"
+            onClicked: qs.mixerOpen = !qs.mixerOpen
+          }
+        }
+
+        // ---- volume mixer: one row per app playing sound ----
+        ColumnLayout {
+          visible: qs.mixerOpen
+          Layout.fillWidth: true
+          spacing: 6
+
+          Text {
+            text: "Hangerőkeverő"
+            color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.6)
+            font.family: Style.font.family
+            font.pixelSize: 11
+          }
+
+          Text {
+            visible: qs.streams.length === 0
+            text: "Most egy alkalmazás sem ad ki hangot."
+            color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.5)
+            font.family: Style.font.family
+            font.pixelSize: 12
+          }
+
+          Repeater {
+            model: qs.streams
+
+            RowLayout {
+              id: streamRow
+              required property var modelData
+              Layout.fillWidth: true
+              spacing: 8
+
+              Image {
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: 20
+                sourceSize.width: 40
+                sourceSize.height: 40
+                source: qs.streamIcon(streamRow.modelData)
+                smooth: true
+                opacity: streamRow.modelData.audio && streamRow.modelData.audio.muted ? 0.35 : 1
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: if (streamRow.modelData.audio) streamRow.modelData.audio.muted = !streamRow.modelData.audio.muted
+                }
+              }
+
+              ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                Text {
+                  Layout.fillWidth: true
+                  text: qs.streamName(streamRow.modelData)
+                  elide: Text.ElideRight
+                  color: Color.foreground
+                  font.family: Style.font.family
+                  font.pixelSize: 11
+                }
+                SliderRow {
+                  glyph: streamRow.modelData.audio && streamRow.modelData.audio.muted ? "󰖁" : ""
+                  value: streamRow.modelData.audio ? streamRow.modelData.audio.volume : 0
+                  onGlyphClicked: if (streamRow.modelData.audio) streamRow.modelData.audio.muted = false
+                  onMoved: function(v) { if (streamRow.modelData.audio) streamRow.modelData.audio.volume = v }
+                }
+              }
+            }
+          }
         }
 
         SliderRow {
