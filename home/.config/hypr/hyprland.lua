@@ -26,6 +26,7 @@ require("hypr.titlebars")
 require("hypr.windows-style")
 require("hypr.winsnap")
 require("hypr.alttab")
+require("hypr.windows-keys")
 
 -- Toggle config flags dynamically.
 require("default.hypr.toggles")

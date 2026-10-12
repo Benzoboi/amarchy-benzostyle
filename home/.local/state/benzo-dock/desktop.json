@@ -23,6 +23,10 @@
     "c": 0,
     "r": 5
   },
+  "nordvpn-gui.desktop": {
+    "c": 1,
+    "r": 1
+  },
   "org.gnome.Nautilus.desktop": {
     "c": 0,
     "r": 8

@@ -8,3 +8,5 @@ base-devel       # building the Hyprland plugins
 pkgconf
 vlc-plugin-ffmpeg  # VLC codecs (H.264, E-AC3, ...)
 ghostty          # default terminal (right-click copy/paste menu)
+mission-center   # task manager (Ctrl+Shift+Esc)
+nautilus-python  # Files right-click entries

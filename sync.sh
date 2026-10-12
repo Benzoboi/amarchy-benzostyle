@@ -19,6 +19,7 @@ files=(
   .config/hypr/windows-style.lua
   .config/hypr/winsnap.lua
   .config/hypr/alttab.lua
+  .config/hypr/windows-keys.lua
   # Omarchy shell: bar layout, plugins list, idle
   .config/omarchy/shell.json
   # hooks: Material You GTK colors, rebuild plugins after updates
@@ -40,6 +41,8 @@ files=(
   .local/bin/material-you-watch
   .local/bin/benzo-files
   .local/bin/benzo-app-update
+  # Files (nautilus) right-click entries
+  .local/share/nautilus-python/extensions/benzo_menu.py
   # winsnap plugin source (window snapping)
   .local/src/winsnap/main.cpp
   .local/src/winsnap/Makefile

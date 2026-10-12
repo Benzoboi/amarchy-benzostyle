@@ -437,6 +437,11 @@ Item {
       startUi.toggle()
     }
 
+    // the file manager's "Pin to taskbar"
+    function pinPath(path: string, isDir: string): void {
+      root.pinPath(path, isDir === "true")
+    }
+
     // Super+A / the corner bar's button
     function quickSettings(): void {
       quickUi.toggle()

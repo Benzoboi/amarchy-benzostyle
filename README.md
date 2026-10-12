@@ -42,6 +42,8 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
   ugrik, előnézettel; Super+nyilak; Snap Assist; a teljes méret eltakar
   mindent, szögletes sarokkal; az appok saját – és □ gombja is ezt használja
 - `alttab.lua`: Alt+Tab a legutóbb használt ablakok élő előnézetével
+- `windows-keys.lua`: Win (önmagában) Start menü, Win+V vágólap, Win+Shift+S
+  képkivágás, Win+E fájlkezelő, Ctrl+Shift+Esc feladatkezelő
 - `bindings.lua`: Super+A, a gyorsbeállítások panel
 - `monitors.lua`: a HDMI-s monitor balra, a laptop kijelzője jobbra
 - `gpu.lua`: hibrid Intel+NVIDIA laptop, az Intel végzi a videódekódolást
@@ -86,6 +88,9 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
 - `~/.local/bin/material-you-watch` és
   `~/.config/systemd/user/material-you-watch.service`: háttérképváltáskor
   újragenerálja a színeket
+- `~/.local/share/nautilus-python/extensions/benzo_menu.py`: fájlkezelő jobb
+  klikk – Küldés az asztalra, Rögzítés a tálcán, Megnyitás terminálban,
+  Tömörítés ZIP-be, Kicsomagolás ide, Beállítás háttérképként, Új szöveges dokumentum
 - `~/.local/bin/benzo-files`: az asztal fájlműveletei (áthúzás, másolás,
   beillesztés), Windows-os szabályokkal, felülírás nélkül
 - `~/.local/state/benzo-dock/`: a rögzített appok és az ikonpozíciók
