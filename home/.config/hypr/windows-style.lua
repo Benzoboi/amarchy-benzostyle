@@ -200,3 +200,10 @@ end, { non_consuming = true })
 -- themselves; Hyprland's layer slide would move the dock across the screen
 -- whenever its surface changes size (the start menu grows it to full height).
 hl.layer_rule({ match = { namespace = "^benzo-.*" }, no_anim = true, animation = "none" })
+
+-- Games. Wayland has no exclusive fullscreen: CS2's "fullscreen windowed" is
+-- a plain window here, so Hyprland makes it truly fullscreen (no title bar,
+-- no dock, scanned out directly like exclusive fullscreen on Windows). Steam
+-- games are never see-through (Omarchy's default opacity).
+o.window({ class = "^cs2$" }, { fullscreen = true, idle_inhibit = "fullscreen" })
+o.window({ class = "^(cs2|steam_app_.*)$" }, { opacity = "1.0 override 1.0 override" })
