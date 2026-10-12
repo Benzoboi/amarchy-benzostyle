@@ -235,12 +235,26 @@ Item {
   }
 
   // Saved positions first, then the rest top-down, left to right (like Windows).
+  // grid cells covered by widgets ("c,r" -> true): icons stay out of them
+  readonly property var widgetCells: {
+    var out = {}
+    desk.widgets.forEach(function(w) {
+      var b = desk.widgetBox(w)
+      var c0 = Math.round((b.x - desk.margin) / desk.cellW), r0 = Math.round((b.y - desk.margin) / desk.cellH)
+      var cols = Math.round((b.w + 6) / desk.cellW), rows = Math.round((b.h + 6) / desk.cellH)
+      for (var c = c0; c < c0 + cols; c++)
+        for (var r = r0; r < r0 + rows; r++) out[c + "," + r] = true
+    })
+    return out
+  }
+
   readonly property var cells: {
     var count = files.count
     var rev = desk.revision
     var saved = desk.positions
     var rows = desk.rows()
     var taken = {}
+    for (var wc in desk.widgetCells) taken[wc] = true
     var out = {}
     var i, name
     for (i = 0; i < count; i++) {
@@ -274,6 +288,7 @@ Item {
 
   // Move an icon to a cell; an icon already there swaps places.
   function moveTo(name, cell) {
+    if (desk.widgetCells[cell.c + "," + cell.r]) return // a widget is there
     var next = {}
     for (var k in desk.cells) next[k] = desk.cells[k]
     var from = next[name]
@@ -479,7 +494,14 @@ Item {
 
   // does a box (x, y, w, h) hit another widget than `id`?
   function hitsWidget(id, box) {
-    return desk.widgets.some(function(w) { return w.id !== id && desk.boxesOverlap(box, desk.widgetBox(w)) })
+    if (desk.widgets.some(function(w) { return w.id !== id && desk.boxesOverlap(box, desk.widgetBox(w)) })) return true
+    // and desktop icons
+    for (var name in desk.cells) {
+      var c = desk.cells[name]
+      var icon = { x: desk.margin + c.c * desk.cellW, y: desk.margin + c.r * desk.cellH, w: desk.cellW - 6, h: desk.cellH - 6 }
+      if (desk.boxesOverlap(box, icon)) return true
+    }
+    return false
   }
 
   readonly property real deskWidth: desk.mainScreen ? desk.mainScreen.width : 1920
@@ -1010,27 +1032,39 @@ Item {
           }
 
           // drag anywhere on the widget to move it (buttons still click)
+          // drag: the widget jumps from cell to cell, always on the grid
+          property real dragStartX: 0
+          property real dragStartY: 0
+
           DragHandler {
             id: widgetDrag
-            target: widget
+            target: null
             enabled: !widget.resizing
             onActiveChanged: {
-              if (!active) desk.moveWidget(widget.modelData.id, desk.snapX(widget.x), desk.snapY(widget.y))
+              if (active) {
+                widget.dragStartX = widget.x
+                widget.dragStartY = widget.y
+              } else {
+                desk.moveWidget(widget.modelData.id, widget.x, widget.y)
+              }
+            }
+            onTranslationChanged: {
+              if (!active) return
+              widget.x = Math.max(desk.margin, Math.min(desk.snapX(widget.dragStartX + translation.x), desk.snapX(deskWin.width - widget.width - desk.cellW)))
+              widget.y = Math.max(desk.margin, Math.min(desk.snapY(widget.dragStartY + translation.y), desk.snapY(deskWin.dockTop - widget.height - desk.cellH)))
             }
           }
 
-          // where it will land while dragging / resizing
+          // red outline while the spot is taken (it moves to the nearest free one)
           Rectangle {
-            visible: widgetDrag.active || widget.resizing
-            x: (widgetDrag.active ? desk.snapX(widget.x) - widget.x : 0)
-            y: (widgetDrag.active ? desk.snapY(widget.y) - widget.y : 0)
-            width: widget.resizing ? desk.cellsW(Math.max(widget.minCells[0], Math.round((widget.width + 6) / desk.cellW))) : widget.width
-            height: widget.resizing ? desk.cellsH(Math.max(widget.minCells[1], Math.round((widget.height + 6) / desk.cellH))) : widget.height
-            z: -1
+            visible: (widgetDrag.active || widget.resizing)
+              && desk.hitsWidget(widget.modelData.id, { x: widget.x, y: widget.y, w: widget.width, h: widget.height })
+            anchors.fill: parent
+            z: 20
             radius: 22
-            color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.15)
+            color: "transparent"
             border.width: 2
-            border.color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.7)
+            border.color: "#e5534b"
           }
 
           // resize grip in the bottom-right corner
@@ -1076,8 +1110,10 @@ Item {
               onPositionChanged: function(e) {
                 if (!pressed) return
                 var p = mapToItem(deskWin.contentItem, e.x, e.y)
-                widget.width = Math.max(desk.cellsW(widget.minCells[0]), startW + p.x - start.x)
-                widget.height = Math.max(desk.cellsH(widget.minCells[1]), startH + p.y - start.y)
+                var cols = Math.max(widget.minCells[0], Math.round((startW + p.x - start.x + 6) / desk.cellW))
+                var rows = Math.max(widget.minCells[1], Math.round((startH + p.y - start.y + 6) / desk.cellH))
+                widget.width = desk.cellsW(cols)
+                widget.height = desk.cellsH(rows)
               }
               onReleased: {
                 var cols = Math.max(widget.minCells[0], Math.round((widget.width + 6) / desk.cellW))
