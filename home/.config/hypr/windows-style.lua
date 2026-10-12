@@ -194,18 +194,9 @@ local function focus_and_raise(address)
   raise(w)
 end
 
--- New windows come to the front. The window is still being placed when
--- window.open fires (and some apps rearrange themselves while starting), so
--- repeat it shortly after to make it stick.
-hl.on("window.open", function(w)
-  local address = w.address
-  focus_and_raise(address)
-  for _, delay in ipairs({ 60, 250 }) do
-    hl.timer(function()
-      focus_and_raise(address)
-    end, { timeout = delay, type = "oneshot" })
-  end
-end)
+-- New windows come to the front and are placed by the single window.open
+-- authority further down (settle_window); window.active just keeps the focused
+-- window on top.
 hl.on("window.active", raise)
 
 -- When a shell surface (the desktop, a menu) gives the keyboard back, Hyprland
@@ -379,12 +370,51 @@ local function force_float(address)
   end
 end
 
+-- The one and only authority over a new window. Three things used to fight
+-- here (focus/raise, float, and the saved-position restore from
+-- window-memory.lua), each on its own timers, which is why windows sometimes
+-- opened in the wrong place or half off-screen. Now a single function decides
+-- everything, in a fixed order, and is simply re-run a few times because apps
+-- resize themselves while starting. Every run leaves the same, consistent
+-- result, so the runs can never contradict each other.
+local function settle_window(address, bring_to_front)
+  local w = hl.get_window("address:" .. address)
+  if w == nil or not w.mapped then
+    return
+  end
+  -- 1. everything floats (Brave and friends open tiled; the title-bar buttons
+  --    only work on floating windows)
+  force_float(address)
+  -- 2. the first runs bring it to the front (later runs don't steal focus if
+  --    the user has already clicked somewhere else)
+  if bring_to_front then
+    focus_and_raise(address)
+  end
+  w = hl.get_window("address:" .. address)
+  if w == nil then
+    return
+  end
+  -- 3. place it: a saved per-app position wins (window-memory.lua, already
+  --    clamped to the work area), otherwise just make sure the whole title bar
+  --    stays on screen
+  local g = nil
+  if not is_game(w) and benzo_saved_geom ~= nil then
+    g = benzo_saved_geom(w.class)
+  end
+  if g ~= nil and benzo_place ~= nil then
+    benzo_place(address, g)
+  else
+    keep_title_visible(w, true)
+  end
+end
+
 hl.on("window.open", function(w)
   local address = w.address
-  for _, delay in ipairs({ 20, 150, 600, 1500 }) do
+  settle_window(address, true)
+  for i, delay in ipairs({ 60, 200, 450, 900, 1600 }) do
+    local bring_to_front = i <= 1 -- only the 60ms re-run still focuses
     hl.timer(function()
-      force_float(address)
-      keep_title_visible(hl.get_window("address:" .. address), true)
+      settle_window(address, bring_to_front)
     end, { timeout = delay, type = "oneshot" })
   end
 end)

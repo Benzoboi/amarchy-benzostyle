@@ -74,7 +74,13 @@ end
 
 hl.on("window.close", remember)
 
-local function place(address, g)
+-- The saved geometry for an app class (or nil). windows-style.lua's single
+-- window.open authority asks for it and, if there is one, calls benzo_place.
+function benzo_saved_geom(class)
+  return class ~= nil and saved[class] or nil
+end
+
+function benzo_place(address, g)
   local w = hl.get_window("address:" .. address)
   if w == nil or not w.mapped or not w.floating or w.fullscreen ~= 0 then
     return
@@ -100,19 +106,5 @@ local function place(address, g)
   hl.dispatch(hl.dsp.window.move({ x = x, y = y, exact = true, window = "address:" .. address }))
 end
 
-hl.on("window.open", function(w)
-  if w == nil or w.class == nil then
-    return
-  end
-  local g = saved[w.class]
-  if g == nil or (benzo_is_game ~= nil and benzo_is_game(w)) then
-    return
-  end
-  local address = w.address
-  -- apps size themselves while starting: put it back a couple of times
-  for _, delay in ipairs({ 40, 220 }) do
-    hl.timer(function()
-      place(address, g)
-    end, { timeout = delay, type = "oneshot" })
-  end
-end)
+-- No window.open handler here any more: windows-style.lua owns window.open and
+-- calls benzo_place via benzo_saved_geom, so nothing fights over placement.
