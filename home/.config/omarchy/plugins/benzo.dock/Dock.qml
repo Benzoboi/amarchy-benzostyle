@@ -485,27 +485,30 @@ Item {
       property bool revealed: true
 
       // the start menu opens in the dock of the focused screen
-      readonly property bool startHere: startUi.open && Hyprland.focusedMonitor !== null
-        && Hyprland.focusedMonitor.name === modelData.name
-      property bool startGrabReady: false
+      readonly property bool startHere: startUi.open && startUi.screenName === modelData.name
 
-      onStartHereChanged: {
-        dock.startGrabReady = false
-        if (dock.startHere) startGrabTimer.restart()
-        updateRevealed()
+      onStartHereChanged: updateRevealed()
+
+      // The open menu holds the keyboard exclusively, and Hyprland then sends
+      // clicks nowhere else (a focus grab or another layer never sees them).
+      // So the dock itself covers its whole screen while the menu is open and
+      // a click outside the menu closes it; a click on another screen moves
+      // the focus there, which closes it too.
+      Connections {
+        target: Hyprland
+        function onFocusedMonitorChanged() {
+          if (startUi.open && Hyprland.focusedMonitor && Hyprland.focusedMonitor.name !== startUi.screenName)
+            startUi.close()
+        }
       }
 
-      Timer {
-        id: startGrabTimer
-        interval: 150
-        onTriggered: dock.startGrabReady = dock.startHere
-      }
-
-      // clicking outside the grown dock closes the start menu
-      HyprlandFocusGrab {
-        active: dock.startHere && dock.startGrabReady
-        windows: [dock]
-        onCleared: startUi.close()
+      MouseArea {
+        id: startCatcher
+        z: -1
+        anchors.fill: parent
+        visible: dock.startHere
+        acceptedButtons: Qt.AllButtons
+        onPressed: startUi.close()
       }
 
       // Right-click menu: { title, windows, launch } of the app it was opened for.
@@ -602,13 +605,13 @@ Item {
 
       screen: modelData
       anchors { bottom: true; left: true; right: true }
-      implicitHeight: root.dockHeight + root.bottomGap + root.headroom + (dock.startHere ? root.startHeight : 0)
+      implicitHeight: dock.startHere ? modelData.height : root.dockHeight + root.bottomGap + root.headroom
       // Like the Windows taskbar, the dock keeps its strip free of windows
       // (the corner bar sits inside it); maximized windows still cover it.
       exclusionMode: ExclusionMode.Normal
       exclusiveZone: root.dockHeight + root.bottomGap
       color: "transparent"
-      mask: Region { item: dock.revealed ? hitArea : edgeTrigger }
+      mask: Region { item: dock.startHere ? startCatcher : dock.revealed ? hitArea : edgeTrigger }
 
       WlrLayershell.namespace: "benzo-dock"
       WlrLayershell.layer: WlrLayer.Top

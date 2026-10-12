@@ -80,6 +80,8 @@ Item {
     Connections {
       target: start
       function onOpenChanged() {
+        // typing breaks the text binding: clear the box by hand on every open
+        search.text = ""
         if (start.open) search.forceActiveFocus()
       }
     }

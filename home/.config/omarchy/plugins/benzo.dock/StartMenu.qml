@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Hyprland
 import qs.Commons
 
 // Windows 11 style start menu: state and actions. The dock's apps button opens
@@ -14,6 +15,7 @@ Item {
 
   property bool open: false
   property string query: ""
+  property string screenName: "" // the menu stays on the screen it opened on
   property var menuApp: null // app the right-click menu is for
   property real menuX: 0
   property real menuY: 0
@@ -22,6 +24,7 @@ Item {
   function toggle() {
     start.open = !start.open
     if (start.open) {
+      start.screenName = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
       start.query = ""
       start.menuApp = null
       start.confirmApp = null
