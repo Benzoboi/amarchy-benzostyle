@@ -18,27 +18,19 @@ Item {
   property bool prepared: false // mapped and filled, still invisible
   property bool open: false     // shown
 
-  // The first call maps the overlay invisibly and reveals it a moment later;
-  // a quick Alt+Tab tap hides it before that, so nothing flashes.
+  // Shows at once, no delay and no fade-in.
   function show(json) {
     var data = JSON.parse(json)
     switcher.items = data.items || []
     switcher.index = data.index || 0
     if (switcher.items.length === 0) return switcher.hide()
     switcher.prepared = true
-    if (!switcher.open && !revealTimer.running) revealTimer.restart()
+    switcher.open = true
   }
 
   function hide() {
-    revealTimer.stop()
     switcher.open = false
     switcher.prepared = false
-  }
-
-  Timer {
-    id: revealTimer
-    interval: 70
-    onTriggered: switcher.open = switcher.prepared
   }
 
   function toplevelFor(address) {
@@ -85,14 +77,7 @@ Item {
       border.width: 1
       border.color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.12)
       opacity: switcher.open ? 1 : 0
-      scale: switcher.open ? 1 : 0.97
 
-      Behavior on opacity {
-        NumberAnimation { duration: 60; easing.type: Easing.OutCubic }
-      }
-      Behavior on scale {
-        NumberAnimation { duration: 70; easing.type: Easing.OutCubic }
-      }
 
       Flow {
         id: cards

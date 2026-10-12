@@ -1,8 +1,7 @@
 -- Windows-style Alt+Tab: most recently used windows, live previews in the
 -- middle of the screen (drawn by the benzo.dock shell plugin), switch on Alt
--- release. The overlay is told right away and builds itself hidden, appearing
--- after a short moment; a quick Alt+Tab tap hides it again before that, so it
--- just switches. Minimized windows are included and restored when picked.
+-- release. The overlay shows at once on the first press. Minimized windows
+-- are included and restored when picked.
 
 local MINIMIZED = "special:minimized"
 local TICK_MS = 30
