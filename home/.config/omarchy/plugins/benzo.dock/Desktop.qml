@@ -44,6 +44,28 @@ Item {
   property var positions: ({}) // file name -> { c, r }
   property var selection: ({}) // file name -> true
 
+  // true for a moment after a window became active: the desktop layer drops
+  // keyboard access so the compositor hands the keyboard to that window
+  property bool releasing: false
+
+  Timer {
+    id: releaseTimer
+    interval: 60
+    onTriggered: desk.releasing = false
+  }
+
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      // "activewindowv2>>ADDRESS" (empty when nothing is focused)
+      if (event.name === "activewindowv2" && event.data && event.data !== "," && event.data.length > 1) {
+        if (desk.renaming !== "") desk.renaming = ""
+        desk.releasing = true
+        releaseTimer.restart()
+      }
+    }
+  }
+
   function isSelected(name) {
     return !!desk.selection[name]
   }
@@ -484,9 +506,10 @@ Item {
 
       WlrLayershell.namespace: "benzo-desktop"
       WlrLayershell.layer: WlrLayer.Bottom
-      // keyboard only while renaming an icon
-      // keyboard when clicked (Delete, F2, Ctrl+C...), exclusive while renaming
-      WlrLayershell.keyboardFocus: !deskWin.main ? WlrKeyboardFocus.None
+      // keyboard when the desktop is clicked (Delete, F2, Ctrl+C...), exclusive
+      // while renaming; whenever a window becomes active the desktop briefly
+      // drops keyboard access, so typing never sticks to it after clicking an app
+      WlrLayershell.keyboardFocus: !deskWin.main || desk.releasing ? WlrKeyboardFocus.None
         : desk.renaming !== "" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
 
       // the bare desktop: click clears the selection, drag draws a selection frame
