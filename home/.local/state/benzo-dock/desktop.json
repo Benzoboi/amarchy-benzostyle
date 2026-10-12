@@ -1,34 +1,38 @@
 {
   "Adobe": {
-    "c": 1,
+    "c": 0,
     "r": 0
   },
   "ai.storyteller.photocraft.desktop": {
-    "c": 7,
-    "r": 0
+    "c": 0,
+    "r": 6
   },
   "alexander-slattery-LI748t0BK8w-unsplash.jpg": {
-    "c": 8,
-    "r": 0
+    "c": 0,
+    "r": 7
   },
   "brave-browser.desktop": {
-    "c": 3,
-    "r": 0
+    "c": 0,
+    "r": 2
   },
   "discord.desktop": {
-    "c": 2,
-    "r": 0
+    "c": 0,
+    "r": 1
   },
   "foot.desktop": {
-    "c": 6,
-    "r": 0
+    "c": 0,
+    "r": 5
   },
   "org.gnome.Nautilus.desktop": {
-    "c": 5,
-    "r": 0
+    "c": 0,
+    "r": 8
   },
   "spotify.desktop": {
-    "c": 4,
-    "r": 0
+    "c": 0,
+    "r": 3
+  },
+  "steam.desktop": {
+    "c": 0,
+    "r": 4
   }
 }
