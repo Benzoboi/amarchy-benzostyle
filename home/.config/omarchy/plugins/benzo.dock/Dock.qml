@@ -1056,10 +1056,27 @@ Item {
       WlrLayershell.layer: WlrLayer.Overlay
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-      // click outside the free half (or Esc) dismisses, like on Windows
-      MouseArea {
-        anchors.fill: parent
-        onClicked: root.assist = null
+      // Only the panel takes clicks; a click anywhere else (another window, the
+      // other monitor, the dock) dismisses it at once and still lands where it
+      // was aimed, like on Windows. Esc dismisses too.
+      mask: Region { item: assistZone }
+
+      property bool grabReady: false
+      onVisibleChanged: {
+        assistWin.grabReady = false
+        if (visible) assistGrabTimer.restart()
+      }
+
+      Timer {
+        id: assistGrabTimer
+        interval: 150
+        onTriggered: assistWin.grabReady = assistWin.visible
+      }
+
+      HyprlandFocusGrab {
+        active: assistWin.visible && assistWin.grabReady
+        windows: [assistWin]
+        onCleared: root.assist = null
       }
 
       Item {
