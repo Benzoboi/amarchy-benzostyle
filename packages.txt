@@ -12,3 +12,7 @@ mission-center   # task manager (Ctrl+Shift+Esc)
 nautilus-python  # Files right-click entries
 gvfs-smb
 libsecret
+yaru-icon-theme  # icons (Yaru-blue)
+jq               # tests, scripts
+nordvpn-bin      # NordVPN (daemon + CLI) for the NordVPN widget
+claude-code      # Claude assistant widget

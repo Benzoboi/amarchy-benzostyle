@@ -21,8 +21,21 @@ cd ~/benzo-desktop
 git add -A && git commit -m "leírás a változásról"
 ```
 
-Visszaállítás (például újratelepítés után): `./restore.sh`, majd ki- és
-bejelentkezés.
+Visszaállítás (például újratelepítés után, friss Omarchy-n):
+
+```
+git clone git@github.com:Wexemm/amarchy-benzostyle.git ~/benzo-desktop
+cd ~/benzo-desktop && ./restore.sh
+```
+
+majd ki- és bejelentkezés. A script telepíti a csomagokat (`packages.txt`,
+AUR: `packages-aur.txt`), visszamásolja a fájlokat, lefordítja a két Hyprland
+plugint, beállítja a GTK-témát, az ikonokat, a Material You témát és a
+NordVPN-t. Kézzel kell utána:
+- TLauncher: a `.deb` újratelepítése (a program maga nincs a tárolóban)
+- `nordvpn login`, és bejelentkezés a `claude` parancsba (Claude widget)
+- a hálózati hely widget jelszava (a kulcstartóban van, nem a tárolóban)
+- a saját fájlok (képek, dokumentumok az Asztalon): ezek nincsenek benne
 
 Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
 `git checkout <commit> -- home && ./restore.sh`.

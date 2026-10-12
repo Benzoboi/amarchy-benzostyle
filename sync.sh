@@ -22,6 +22,7 @@ files=(
   .config/hypr/windows-keys.lua
   # Omarchy shell: bar layout, plugins list, idle
   .config/omarchy/shell.json
+  .config/omarchy/shell.toml               # shell font size
   # hooks: Material You GTK colors, rebuild plugins after updates
   .config/omarchy/hooks/theme-set.d/material-you-gtk
   .config/omarchy/hooks/post-update.d/rebuild-hyprland-plugins

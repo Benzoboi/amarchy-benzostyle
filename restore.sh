@@ -8,7 +8,12 @@ REPO=$PWD
 H=$HOME
 
 echo "==> packages"
-sudo pacman -S --needed --noconfirm $(grep -v '^#' packages.txt | xargs)
+sudo pacman -S --needed --noconfirm $(sed 's/#.*//' packages.txt | xargs)
+if command -v yay >/dev/null; then
+  yay -S --needed --noconfirm $(sed 's/#.*//' packages-aur.txt | xargs)
+else
+  echo "!! yay is missing: install by hand: $(sed 's/#.*//' packages-aur.txt | xargs)"
+fi
 
 echo "==> files"
 cd "$REPO/home"
@@ -45,13 +50,22 @@ echo "$(pkg-config --modversion hyprland)-$(stat -c %Y /usr/include/hyprland/src
 
 echo "==> desktop settings"
 gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,maximize,close'
+gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark'
+gsettings set org.gnome.desktop.interface icon-theme 'Yaru-blue'
+gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
 xdg-mime default omawrite.desktop text/plain text/markdown text/x-markdown
 
 echo "==> services and theme"
-chmod +x "$H"/.local/bin/{material-you,material-you-watch,benzo-files,benzo-app-update,nvidia-run}
+chmod +x "$H"/.local/bin/{material-you,material-you-watch,benzo-files,benzo-smb,benzo-app-update,nvidia-run}
 systemctl --user daemon-reload
 systemctl --user enable --now material-you-watch.service
 material-you || omarchy theme set material-you
 
+echo "==> NordVPN"
+sudo systemctl enable --now nordvpnd.service
+sudo usermod -aG nordvpn "$USER"
+
 echo
 echo "Done. Log out and back in so Hyprland loads the plugins."
+echo "By hand: TLauncher (install its .deb again), 'nordvpn login', 'claude' login,"
+echo "and the network place widget's password (it lives in the keyring)."

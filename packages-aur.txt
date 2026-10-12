@@ -1,0 +1,2 @@
+# AUR packages (installed with yay by restore.sh)
+nordvpn-gui
