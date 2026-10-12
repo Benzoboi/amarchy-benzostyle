@@ -17,8 +17,9 @@ end
 
 local function shrink_under_cursor(w, cx, cy)
   local a = work_area(w.monitor)
-  local nw = math.max(700, math.floor(a.w * 0.6))
-  local nh = math.max(450, math.floor(a.h * 0.62))
+  -- a quarter of the screen (half width x half height), like Windows
+  local nw = math.floor(a.w * 0.5)
+  local nh = math.floor(a.h * 0.5)
   -- keep the grabbed spot of the title bar under the pointer
   local rel = w.size.x > 0 and (cx - w.at.x) / w.size.x or 0.5
   local nx = math.floor(cx - rel * nw)

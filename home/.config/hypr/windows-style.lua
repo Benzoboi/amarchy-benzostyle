@@ -301,10 +301,21 @@ local function keep_title_visible(w, whole)
   end
 end
 
+-- Some apps (Brave, and a few others) ignore the catch-all float rule and open
+-- tiled; the title-bar buttons (winsnap) only work on floating windows, so
+-- force every window floating right after it opens.
+local function force_float(address)
+  local w = hl.get_window("address:" .. address)
+  if w ~= nil and w.mapped and not w.floating and w.fullscreen == 0 then
+    hl.dispatch(hl.dsp.window.float({ action = "on", window = "address:" .. address }))
+  end
+end
+
 hl.on("window.open", function(w)
   local address = w.address
-  for _, delay in ipairs({ 150, 600, 1500 }) do
+  for _, delay in ipairs({ 20, 150, 600, 1500 }) do
     hl.timer(function()
+      force_float(address)
       keep_title_visible(hl.get_window("address:" .. address), true)
     end, { timeout = delay, type = "oneshot" })
   end

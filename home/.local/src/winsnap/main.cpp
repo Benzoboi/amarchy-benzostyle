@@ -42,7 +42,10 @@
 #include <hyprland/src/config/lua/bindings/LuaBindingsInternal.hpp>
 #include <hyprland/src/config/supplementary/executor/Executor.hpp>
 #include <hyprland/src/config/ConfigValue.hpp>
+#define private public
 #include <hyprland/src/protocols/XDGShell.hpp>
+#undef private
+#include <hyprland/protocols/xdg-shell.hpp>
 
 #include <hyprland/src/debug/log/Logger.hpp>
 #include <linux/input-event-codes.h>
@@ -548,9 +551,35 @@ static void onClientStateRequest(PHLWINDOWREF ref, bool minimize, bool maximize)
     }
 }
 
+// GTK / libadwaita apps grey out their own minimize button unless the
+// compositor advertises the minimize capability. Hyprland doesn't, so we send
+// the full set (window menu, maximize, fullscreen, minimize) ourselves; the
+// minimize click then arrives as requestsMinimize, handled above.
+static void advertiseMinimize(PHLWINDOW w) {
+    if (!w || !w->m_xdgSurface || !w->m_xdgSurface->m_toplevel)
+        return;
+    const auto tl = w->m_xdgSurface->m_toplevel;
+    if (!tl->m_resource || !tl->m_resource->resource())
+        return;
+    if (wl_resource_get_version(tl->m_resource->resource()) < 5) // wm_capabilities: xdg-shell v5
+        return;
+    wl_array caps;
+    wl_array_init(&caps);
+    for (uint32_t c : {(uint32_t)XDG_TOPLEVEL_WM_CAPABILITIES_WINDOW_MENU,
+                       (uint32_t)XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE,
+                       (uint32_t)XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN,
+                       (uint32_t)XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE}) {
+        if (uint32_t* p = (uint32_t*)wl_array_add(&caps, sizeof(uint32_t)))
+            *p = c;
+    }
+    tl->m_resource->sendWmCapabilities(&caps);
+    wl_array_release(&caps);
+}
+
 static void watchWindow(PHLWINDOW w) {
     if (!w || w->m_isX11 || !w->m_xdgSurface || !w->m_xdgSurface->m_toplevel)
         return;
+    advertiseMinimize(w);
     std::erase_if(g_watches, [](const auto& x) { return x.window.expired(); });
     for (const auto& x : g_watches) {
         if (x.window.lock() == w)
