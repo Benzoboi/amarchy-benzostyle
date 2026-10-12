@@ -19,7 +19,8 @@ import qs.Commons
 //  - folders can be colored (right click on a folder)
 //  - widgets (MediaWidget.qml, ClockWidget.qml): "Widget hozzáadása" in the
 //    desktop menu; drag to move, corner grip to resize (both snap to the icon
-//    grid), right click to remove; kept in widgets.json
+//    grid and never overlap another widget), right click to remove; kept in
+//    widgets.json
 //  - files dragged in from the file manager land here (or in a folder icon);
 //    file operations go through ~/.local/bin/benzo-files
 // Icon positions are kept in ~/.local/state/benzo-dock/desktop.json.
@@ -443,10 +444,9 @@ Item {
   function addWidget(type, x, y) {
     var id = type + "-" + Date.now()
     var cells = desk.widgetDefaultCells[type] || [3, 2]
-    desk.widgets = desk.widgets.concat([{
-      id: id, type: type, x: desk.snapX(x), y: desk.snapY(y),
-      w: desk.cellsW(cells[0]), h: desk.cellsH(cells[1])
-    }])
+    var w = desk.cellsW(cells[0]), h = desk.cellsH(cells[1])
+    var spot = desk.freeSpot(id, desk.snapX(x), desk.snapY(y), w, h) || { x: desk.snapX(x), y: desk.snapY(y) }
+    desk.widgets = desk.widgets.concat([{ id: id, type: type, x: spot.x, y: spot.y, w: w, h: h }])
     desk.saveWidgets()
   }
 
@@ -466,8 +466,68 @@ Item {
     desk.saveWidgets()
   }
 
+  // ---- widgets never overlap ----
+
+  function widgetBox(w) {
+    var cells = desk.widgetDefaultCells[w.type] || [3, 2]
+    return { x: w.x, y: w.y, w: w.w || desk.cellsW(cells[0]), h: w.h || desk.cellsH(cells[1]) }
+  }
+
+  function boxesOverlap(a, b) {
+    return a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1
+  }
+
+  // does a box (x, y, w, h) hit another widget than `id`?
+  function hitsWidget(id, box) {
+    return desk.widgets.some(function(w) { return w.id !== id && desk.boxesOverlap(box, desk.widgetBox(w)) })
+  }
+
+  readonly property real deskWidth: desk.mainScreen ? desk.mainScreen.width : 1920
+  readonly property real deskBottom: (desk.mainScreen ? desk.mainScreen.height : 1080) - 70
+
+  // the free grid spot nearest to (x, y) for a w x h widget, or null
+  function freeSpot(id, x, y, w, h) {
+    var best = null, bestDist = Infinity
+    for (var r = 0; desk.margin + r * desk.cellH + h <= desk.deskBottom; r++) {
+      for (var c = 0; desk.margin + c * desk.cellW + w <= desk.deskWidth - 6; c++) {
+        var box = { x: desk.margin + c * desk.cellW, y: desk.margin + r * desk.cellH, w: w, h: h }
+        var d = Math.pow(box.x - x, 2) + Math.pow(box.y - y, 2)
+        if (d < bestDist && !desk.hitsWidget(id, box)) {
+          best = box
+          bestDist = d
+        }
+      }
+    }
+    return best
+  }
+
   function moveWidget(id, x, y) {
-    desk.updateWidget(id, { x: Math.round(x), y: Math.round(y) })
+    var current = desk.widgets.filter(function(w) { return w.id === id })[0]
+    if (!current) return
+    var b = desk.widgetBox(current)
+    var spot = desk.freeSpot(id, desk.snapX(x), desk.snapY(y), b.w, b.h)
+    // nowhere free: stay where it was
+    if (!spot) spot = { x: current.x, y: current.y }
+    desk.updateWidget(id, { x: spot.x, y: spot.y })
+  }
+
+  // Resize to cols x rows, shrinking (width first) until it no longer hits a
+  // neighbour; keeps the old size if even the minimum doesn't fit.
+  function resizeWidget(id, cols, rows, minCols, minRows) {
+    var current = desk.widgets.filter(function(w) { return w.id === id })[0]
+    if (!current) return
+    while (true) {
+      var box = { x: current.x, y: current.y, w: desk.cellsW(cols), h: desk.cellsH(rows) }
+      var inside = box.x + box.w <= desk.deskWidth - 6 && box.y + box.h <= desk.deskBottom
+      if (inside && !desk.hitsWidget(id, box)) {
+        desk.updateWidget(id, { w: box.w, h: box.h })
+        return
+      }
+      if (cols > minCols) cols--
+      else if (rows > minRows) rows--
+      else break
+    }
+    desk.updateWidget(id, {}) // snap back to the saved size
   }
 
   // per-widget settings (e.g. the Discord server ID)
@@ -1023,7 +1083,7 @@ Item {
                 var cols = Math.max(widget.minCells[0], Math.round((widget.width + 6) / desk.cellW))
                 var rows = Math.max(widget.minCells[1], Math.round((widget.height + 6) / desk.cellH))
                 widget.resizing = false
-                desk.updateWidget(widget.modelData.id, { w: desk.cellsW(cols), h: desk.cellsH(rows) })
+                desk.resizeWidget(widget.modelData.id, cols, rows, widget.minCells[0], widget.minCells[1])
               }
             }
           }
