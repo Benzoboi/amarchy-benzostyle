@@ -4,6 +4,7 @@
 --   Win+Shift+S        screenshot of a region (snipping)
 --   Win+E              file manager
 --   Ctrl+Shift+Esc     task manager (Mission Center)
+--   Win+Tab            task view
 
 -- Win tapped alone: Hyprland fires this on release only when no other key
 -- was pressed with it, so Win+<key> shortcuts keep working.
@@ -19,3 +20,7 @@ hl.unbind("SUPER + E")
 o.bind("SUPER + E", "File manager", "uwsm-app -- nautilus --new-window")
 
 o.bind("CTRL + SHIFT + ESCAPE", "Task manager", "uwsm-app -- missioncenter")
+
+-- Win+Tab: Task View (windows of this desktop, all desktops)
+hl.unbind("SUPER + TAB")
+o.bind("SUPER + TAB", "Task view", "omarchy-shell -q benzodock taskView")

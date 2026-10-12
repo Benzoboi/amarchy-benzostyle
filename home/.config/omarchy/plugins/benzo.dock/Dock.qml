@@ -22,6 +22,7 @@ import qs.Commons
 // Alt+Tab (Switcher.qml): drawn here, driven by ~/.config/hypr/alttab.lua.
 // Snap layouts (SnapLayouts.qml): resting on a title bar's maximize button.
 // Quick settings (QuickSettings.qml): Super+A or the corner bar's button.
+// Task View (TaskView.qml): Win+Tab, windows and desktops.
 // Power tray (PowerBar.qml): lock / sleep / log out / restart / shut down, bottom left.
 // Start menu (StartMenu.qml + AppsBlock.qml): the apps button makes the dock
 // grow upward into a block with search and every app; right click on an app
@@ -340,6 +341,11 @@ Item {
     dock: root
   }
 
+  TaskView {
+    id: taskViewUi
+    dock: root
+  }
+
   // ---- Maximized windows ----------------------------------------------------
 
   // True when a window on the screen's active workspace covers the whole screen
@@ -431,6 +437,11 @@ Item {
 
     function switcherHide(): void {
       switcherUi.hide()
+    }
+
+    // Win+Tab
+    function taskView(): void {
+      taskViewUi.toggle()
     }
 
     function startMenu(): void {
