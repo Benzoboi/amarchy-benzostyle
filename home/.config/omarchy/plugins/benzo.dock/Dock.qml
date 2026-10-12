@@ -487,7 +487,24 @@ Item {
       // the start menu opens in the dock of the focused screen
       readonly property bool startHere: startUi.open && startUi.screenName === modelData.name
 
-      onStartHereChanged: updateRevealed()
+      // full height while the menu is open and until its closing animation ends
+      property bool startTall: false
+
+      onStartHereChanged: {
+        if (dock.startHere) {
+          startShrink.stop()
+          dock.startTall = true
+        } else {
+          startShrink.restart()
+        }
+        updateRevealed()
+      }
+
+      Timer {
+        id: startShrink
+        interval: 240
+        onTriggered: dock.startTall = false
+      }
 
       // The open menu holds the keyboard exclusively, and Hyprland then sends
       // clicks nowhere else (a focus grab or another layer never sees them).
@@ -605,7 +622,7 @@ Item {
 
       screen: modelData
       anchors { bottom: true; left: true; right: true }
-      implicitHeight: dock.startHere ? modelData.height : root.dockHeight + root.bottomGap + root.headroom
+      implicitHeight: dock.startTall ? modelData.height : root.dockHeight + root.bottomGap + root.headroom
       // Like the Windows taskbar, the dock keeps its strip free of windows
       // (the corner bar sits inside it); maximized windows still cover it.
       exclusionMode: ExclusionMode.Normal
@@ -927,7 +944,10 @@ Item {
       Rectangle {
         id: pill
         anchors.horizontalCenter: parent.horizontalCenter
-        y: dock.revealed ? dock.height - root.bottomGap - height : dock.height + 4
+        // kept to the bottom edge: the window grows to full height for the
+        // start menu, and that must not move the dock
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: dock.revealed ? root.bottomGap : -(height + 4)
         width: dock.startHere ? Math.max(row.implicitWidth + root.padding * 2, root.startWidth) : row.implicitWidth + root.padding * 2
         height: root.dockHeight + (dock.startHere ? root.startHeight : 0)
         radius: dock.startHere ? 20 : 16
@@ -959,7 +979,7 @@ Item {
         border.width: 1
         border.color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.12)
 
-        Behavior on y {
+        Behavior on anchors.bottomMargin {
           NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
         }
         Behavior on opacity {
