@@ -33,3 +33,11 @@ o.bind("SUPER + TAB", "Task view", LEAVE_GAME .. "omarchy-shell -q benzodock tas
 -- Win+N: notifications and the calendar, like the Windows 11 notification center
 hl.unbind("SUPER + N")
 o.bind("SUPER + N", "Notification center", LEAVE_GAME .. "omarchy-shell notifications showHistory; omarchy-shell omarchy.clock open")
+
+-- Win+L: lock the screen (Omarchy had the workspace layout toggle here)
+hl.unbind("SUPER + L")
+o.bind("SUPER + L", "Lock screen", "omarchy-system-lock")
+
+-- Alt+F4 closes the window, like on Windows (Omarchy's Super+W is dropped)
+hl.unbind("SUPER + W")
+o.bind("ALT + F4", "Close window", hl.dsp.window.close())

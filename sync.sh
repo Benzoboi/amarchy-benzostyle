@@ -45,6 +45,8 @@ files=(
   .local/bin/benzo-files
   .local/bin/benzo-smb                      # network place widget (Samba)
   .local/bin/benzo-gpu                      # desktop GPU switch (nvidia / intel)
+  .local/bin/benzo-wallpaper                # desktop menu: wallpaper picker that applies
+  .local/bin/benzo-theme                    # desktop menu: theme picker that applies
   .config/uwsm/env.d/50-benzo-gpu           # runs Hyprland on the RTX 3060
   .config/benzo/gpu                         # the chosen desktop GPU
   .local/bin/benzo-app-update

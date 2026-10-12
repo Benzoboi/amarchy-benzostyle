@@ -56,7 +56,7 @@ gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
 xdg-mime default omawrite.desktop text/plain text/markdown text/x-markdown
 
 echo "==> services and theme"
-chmod +x "$H"/.local/bin/{material-you,material-you-watch,benzo-files,benzo-smb,benzo-gpu,benzo-app-update,nvidia-run}
+chmod +x "$H"/.local/bin/{material-you,material-you-watch,benzo-files,benzo-smb,benzo-gpu,benzo-wallpaper,benzo-theme,benzo-app-update,nvidia-run}
 systemctl --user daemon-reload
 systemctl --user enable --now material-you-watch.service
 material-you || omarchy theme set material-you

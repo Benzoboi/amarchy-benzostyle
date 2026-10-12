@@ -183,8 +183,8 @@ Item {
     { label: "Widget hozzáadása", glyph: "󰕮", submenu: "widgets" },
     { label: "Asztal megnyitása", glyph: "󰇄", run: function() { desk.dock.openPath(desk.folder, true) } },
     { separator: true },
-    { label: "Háttérkép módosítása", glyph: "󰸉", cmd: "omarchy-theme-bg-switcher" },
-    { label: "Téma", glyph: "󰏘", cmd: "omarchy-theme-switcher" },
+    { label: "Háttérkép módosítása", glyph: "󰸉", cmd: "benzo-wallpaper" },
+    { label: "Téma", glyph: "󰏘", cmd: "benzo-theme" },
     { label: "Kijelző beállításai", glyph: "󰍹", cmd: "omarchy-shell omarchy.monitor open" },
     { separator: true },
     { label: "Beállítások", glyph: "󰒓", cmd: "omarchy-menu toggle root" }

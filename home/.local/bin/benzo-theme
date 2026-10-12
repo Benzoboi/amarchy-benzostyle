@@ -1,0 +1,6 @@
+#!/bin/bash
+# "Theme" from the desktop menu: pick a theme, then actually apply it.
+# omarchy-theme-switcher only prints the chosen name.
+set -u
+theme=$(omarchy-theme-switcher) || exit 0
+[[ -n $theme ]] && omarchy-theme-set "$theme"

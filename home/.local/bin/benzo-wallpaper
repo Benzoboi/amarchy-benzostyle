@@ -1,0 +1,33 @@
+#!/bin/bash
+# Windows-like "Change wallpaper": pick an image, then actually set it.
+# omarchy-theme-bg-switcher only *prints* the choice (the Omarchy menu applies
+# it afterwards), so running it alone did nothing. This also offers your own
+# pictures, not just the two images of the theme.
+set -u
+
+state=$HOME/.local/state/omarchy/current
+theme=$(cat "$state/theme.name" 2>/dev/null)
+current=$(readlink -f "$state/background" 2>/dev/null)
+
+dirs=()
+for d in "$state/theme/backgrounds" \
+  "$HOME/.config/omarchy/backgrounds/$theme" \
+  "$(xdg-user-dir PICTURES 2>/dev/null)" \
+  "$(xdg-user-dir PICTURES 2>/dev/null)/Screenshots" \
+  "$(xdg-user-dir DESKTOP 2>/dev/null)" \
+  "$(xdg-user-dir DOWNLOAD 2>/dev/null)"; do
+  [[ -n $d && -d $d ]] && dirs+=("$d")
+done
+
+choice=$(omarchy-menu-images --filterable --selected "$current" "${dirs[@]}") || exit 0
+[[ -n $choice ]] || exit 0
+
+# Keep a copy with the theme, so the wallpaper survives moving or deleting the
+# original (Windows does the same).
+keep=$HOME/.config/omarchy/backgrounds/${theme:-material-you}
+mkdir -p "$keep"
+if [[ $choice != "$keep"/* && $choice != "$(readlink -f "$state/theme")"/* ]]; then
+  cp -f -- "$choice" "$keep/" 2>/dev/null && choice="$keep/$(basename "$choice")"
+fi
+
+omarchy-theme-bg-set "$choice"
