@@ -20,6 +20,7 @@
 #define private public
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/protocols/XDGDecoration.hpp>
+#include <hyprland/src/protocols/ServerDecorationKDE.hpp>
 #undef private
 
 #include "csd.hpp"
@@ -33,6 +34,16 @@ bool clientDrawsOwnDecorations(PHLWINDOW w) {
 
     if (!PROTO::xdgDecoration || !w->m_xdgSurface || !w->m_xdgSurface->m_toplevel || !w->m_xdgSurface->m_toplevel->m_resource)
         return false;
+
+    // GTK3 apps (FileZilla, GIMP, ...) ask for a server-side frame through the
+    // KDE protocol instead (mode 2 = server).
+    if (PROTO::serverDecorationKDE) {
+        const auto SURF = w->resource();
+        for (const auto& d : PROTO::serverDecorationKDE->m_decos) {
+            if (d && d->m_surf == SURF)
+                return d->m_mostRecentlyRequested != ORG_KDE_KWIN_SERVER_DECORATION_MODE_SERVER;
+        }
+    }
 
     const auto  RES   = w->m_xdgSurface->m_toplevel->m_resource->resource();
     const auto& DECOS = PROTO::xdgDecoration->m_decorations;
