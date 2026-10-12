@@ -456,11 +456,36 @@ Item {
               id: rowHover
             }
 
+            // dragging a row out copies it (to the desktop, a desktop folder,
+            // a file manager window): a real system drag with the file's
+            // local gvfs path
+            Item {
+              id: dragProxy
+              width: row.width
+              height: row.height
+              Drag.dragType: Drag.Automatic
+              Drag.supportedActions: Qt.CopyAction
+              Drag.proposedAction: Qt.CopyAction
+              Drag.mimeData: ({ "text/uri-list": "file://" + encodeURI(row.filePath) + "\r\n" })
+              Drag.active: rowMouse.drag.active
+              Drag.onDragFinished: {
+                dragProxy.x = 0
+                dragProxy.y = 0
+              }
+            }
+
             MouseArea {
               id: rowMouse
               anchors.fill: parent
               hoverEnabled: true
-              onClicked: net.selected = row.filePath
+              drag.target: dragProxy
+              drag.threshold: 8
+              // the row's drag wins over moving the whole widget
+              preventStealing: true
+              onPressed: {
+                net.selected = row.filePath
+                row.grabToImage(function(r) { dragProxy.Drag.imageSource = r.url })
+              }
               onDoubleClicked: net.open(row.filePath, row.fileIsDir, row.fileName)
             }
 
@@ -525,7 +550,7 @@ Item {
         Text {
           visible: net.root !== ""
           Layout.fillWidth: true
-          text: net.confirmDelete ? "A törlés végleges (a megosztáson nincs lomtár)." : "Dupla kattintás: megnyitás · Húzz ide fájlokat a feltöltéshez"
+          text: net.confirmDelete ? "A törlés végleges (a megosztáson nincs lomtár)." : "Dupla kattintás: megnyitás · Húzással ki és be másolhatsz"
           elide: Text.ElideRight
           color: net.confirmDelete ? "#e5534b" : net.dim(0.45)
           font.family: Style.font.family
