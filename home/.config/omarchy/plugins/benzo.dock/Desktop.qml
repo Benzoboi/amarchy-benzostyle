@@ -31,7 +31,12 @@ Item {
   required property var dock // Dock.qml root: pinning and file helpers
 
   readonly property string folder: Quickshell.env("HOME") + "/Asztal"
-  readonly property int cellW: 96
+  // about 96 px wide, stretched so the columns fill the screen edge to edge
+  // (the same margin on the right as on the left, no unusable strip)
+  readonly property real cellW: {
+    var span = (desk.mainScreen ? desk.mainScreen.width : 1920) - desk.margin * 2 + 6
+    return span / Math.max(1, Math.round(span / 96))
+  }
   readonly property int cellH: 106
   readonly property int margin: 14
   readonly property int iconSize: 48
@@ -298,7 +303,7 @@ Item {
 
   function cellAt(x, y) {
     return {
-      c: Math.max(0, Math.round((x - desk.margin) / desk.cellW)),
+      c: Math.max(0, Math.min(desk.grid.cols - 1, Math.round((x - desk.margin) / desk.cellW))),
       r: Math.max(0, Math.min(desk.rows() - 1, Math.round((y - desk.margin) / desk.cellH)))
     }
   }
@@ -481,7 +486,7 @@ Item {
 
   // the usable grid: full columns of the main screen, rows above the dock
   readonly property var grid: ({
-    cols: Math.floor(((desk.mainScreen ? desk.mainScreen.width : 1920) - desk.margin) / desk.cellW),
+    cols: Math.round(((desk.mainScreen ? desk.mainScreen.width : 1920) - desk.margin * 2 + 6) / desk.cellW),
     rows: desk.rows()
   })
 

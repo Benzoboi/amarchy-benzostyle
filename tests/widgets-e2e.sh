@@ -8,12 +8,14 @@ make -s -C vptr >/dev/null
 V=$PWD/vptr/vptr
 F=$HOME/.local/state/benzo-dock/widgets.json
 BK=$(mktemp)
-M=14; CW=96; CH=106
+M=14; CH=106
+# columns are stretched to fill the 1920 px screen: (1920 - 2*14 + 6) / 20
+CW=94.9
 pass=0; fail=0
 
-cx() { echo $((M + $1 * CW)); }
+cx() { awk -v m=$M -v c=$1 -v w=$CW 'BEGIN { printf "%d", m + c * w }'; }
 cy() { echo $((M + $1 * CH)); }
-sw() { echo $(($1 * CW - 6)); }
+sw() { awk -v c=$1 -v w=$CW 'BEGIN { printf "%d", c * w - 6 }'; }
 sh_() { echo $(($1 * CH - 6)); }
 get() { python3 -c "import json; w=[x for x in json.load(open('$F')) if x['type']=='$1'][0]; print(w['c'],w['r'],w['cols'],w['rows'])"; }
 check() {
@@ -41,7 +43,7 @@ check "zenelejátszó helye és mérete" "15 0 4 2" "$(get media)"
 check "Discord helye és mérete" "12 0 3 3" "$(get discord)"
 
 echo "2) zenelejátszó szabad helyre (4 oszlop balra, 4 sor le) -> oda kerül"
-$V drag $(( $(cx 15) + 190 )) $(( $(cy 0) + 40 )) $(( $(cx 15) + 190 - 4*CW )) $(( $(cy 0) + 40 + 4*CH )) 25; sleep 1
+$V drag $(( $(cx 15) + 190 )) $(( $(cy 0) + 40 )) $(( $(cx 11) + 190 )) $(( $(cy 0) + 40 + 4*CH )) 25; sleep 1
 check "zenelejátszó új helye" "11 4 4 2" "$(get media)"
 
 echo "3) óra nagyítása egy sorral -> 4x2"
