@@ -53,20 +53,12 @@ function benzo_minimize(address)
     park()
     return
   end
+  -- remember the real size, then shrink into the dock. The window stays small
+  -- while hidden (no resize-back, which used to flash on screen); every restore
+  -- path (benzo_restore) grows it from small back to this size.
   geom[address] = { x = w.at.x, y = w.at.y, w = w.size.x, h = w.size.y }
   set_geom(address, dock_rect(w))
-  hl.timer(function()
-    park()
-    -- Only put the real size back once the window is off the screen, otherwise
-    -- it visibly snaps back to full size before disappearing.
-    hl.timer(function()
-      local g = geom[address]
-      local p = hl.get_window(target(address))
-      if g ~= nil and p ~= nil and p.workspace ~= nil and p.workspace.name == "special:minimized" then
-        set_geom(address, g.x, g.y, g.w, g.h)
-      end
-    end, { timeout = HIDE_MS, type = "oneshot" })
-  end, { timeout = SHRINK_MS, type = "oneshot" })
+  hl.timer(park, { timeout = SHRINK_MS, type = "oneshot" })
 end
 
 function benzo_restore(address, workspace)

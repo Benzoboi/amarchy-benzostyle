@@ -196,9 +196,13 @@ hl.on("workspace.special_active", function(ws, mon)
     return -- only a refocus, see above
   end
   if w ~= nil and w.workspace ~= nil and w.workspace.name == "special:minimized" and mon.active_workspace ~= nil then
-    local target = "address:" .. w.address
-    hl.dispatch(hl.dsp.window.move({ workspace = tostring(mon.active_workspace.id), window = target }))
-    hl.dispatch(hl.dsp.focus({ window = target }))
+    if benzo_restore ~= nil then
+      benzo_restore(w.address, tostring(mon.active_workspace.id))
+    else
+      local target = "address:" .. w.address
+      hl.dispatch(hl.dsp.window.move({ workspace = tostring(mon.active_workspace.id), window = target }))
+      hl.dispatch(hl.dsp.focus({ window = target }))
+    end
   end
 end)
 

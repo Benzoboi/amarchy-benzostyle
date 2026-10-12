@@ -84,9 +84,15 @@ local function finish(pick)
   local target = "address:" .. address
   if w.workspace ~= nil and w.workspace.name == MINIMIZED then
     local mon = hl.get_active_monitor()
-    if mon ~= nil and mon.active_workspace ~= nil then
-      hl.dispatch(hl.dsp.window.move({ workspace = tostring(mon.active_workspace.id), window = target }))
+    local ws = mon ~= nil and mon.active_workspace ~= nil and tostring(mon.active_workspace.id) or "1"
+    -- grow it back out of the dock (restores the remembered size), see minimize-anim.lua
+    if benzo_restore ~= nil then
+      benzo_restore(address, ws)
+    else
+      hl.dispatch(hl.dsp.window.move({ workspace = ws, window = target }))
+      hl.dispatch(hl.dsp.focus({ window = target }))
     end
+    return
   end
   hl.dispatch(hl.dsp.focus({ window = target }))
   hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = target }))
