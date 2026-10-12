@@ -2,6 +2,9 @@
 # nvidia-run <program> [args]: run a program on the NVIDIA RTX 3060 instead of
 # the Intel GPU (PRIME render offload). Games started by it (Minecraft from
 # TLauncher, Steam games) inherit this and render on the NVIDIA card too.
+# When the RTX 3060 already runs the desktop (benzo-gpu nvidia), everything is
+# on it anyway: start the program as it is.
+[ "$BENZO_NVIDIA_PRIMARY" = 1 ] && exec "$@"
 export __NV_PRIME_RENDER_OFFLOAD=1
 export __NV_PRIME_RENDER_OFFLOAD_PROVIDER=NVIDIA-G0
 export __GLX_VENDOR_LIBRARY_NAME=nvidia

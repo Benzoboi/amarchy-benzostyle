@@ -1,0 +1,23 @@
+# benzo: which GPU Hyprland runs on (set with `benzo-gpu nvidia|intel`).
+# "nvidia": the RTX 3060 renders the whole desktop (the HDMI port is wired to
+# it, so games and the external monitor skip the Intel<->NVIDIA copies); the
+# laptop screen (Intel) gets a copy. "intel": Hyprland's default, the NVIDIA
+# card sleeps until a game wakes it. Card numbers change between boots, so the
+# cards are found by driver.
+benzo_gpu_mode=$(cat "$HOME/.config/benzo/gpu" 2>/dev/null || echo nvidia)
+if [ "$benzo_gpu_mode" = nvidia ]; then
+  benzo_nv= benzo_ig=
+  for benzo_c in /sys/class/drm/card[0-9]*; do
+    case ${benzo_c##*/} in *-*) continue ;; esac
+    case $(basename "$(readlink -f "$benzo_c/device/driver")") in
+      nvidia) benzo_nv=/dev/dri/${benzo_c##*/} ;;
+      i915 | xe) benzo_ig=/dev/dri/${benzo_c##*/} ;;
+    esac
+  done
+  if [ -n "$benzo_nv" ]; then
+    export AQ_DRM_DEVICES="$benzo_nv${benzo_ig:+:$benzo_ig}"
+    export BENZO_NVIDIA_PRIMARY=1
+  fi
+  unset benzo_nv benzo_ig benzo_c
+fi
+unset benzo_gpu_mode

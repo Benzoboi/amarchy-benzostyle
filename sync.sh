@@ -42,6 +42,9 @@ files=(
   .local/bin/material-you-watch
   .local/bin/benzo-files
   .local/bin/benzo-smb                      # network place widget (Samba)
+  .local/bin/benzo-gpu                      # desktop GPU switch (nvidia / intel)
+  .config/uwsm/env.d/50-benzo-gpu           # runs Hyprland on the RTX 3060
+  .config/benzo/gpu                         # the chosen desktop GPU
   .local/bin/benzo-app-update
   .local/bin/nvidia-run                     # games on the RTX 3060
   .local/share/applications/steam.desktop   # Steam through nvidia-run

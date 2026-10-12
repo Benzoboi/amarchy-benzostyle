@@ -59,6 +59,11 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
   képkivágás, Win+E fájlkezelő, Ctrl+Shift+Esc feladatkezelő
 - `bindings.lua`: Super+A, a gyorsbeállítások panel
 - `monitors.lua`: a HDMI-s monitor balra, a laptop kijelzője jobbra
+- `~/.config/uwsm/env.d/50-benzo-gpu` + `~/.local/bin/benzo-gpu`: az egész asztal
+  az RTX 3060-on fut (a HDMI is arra van kötve, így a játékoknál nincs
+  Intel↔NVIDIA másolás). Visszaváltás: `benzo-gpu intel`, majd ki- és
+  bejelentkezés. Ha bejelentkezés után fekete a kép: Ctrl+Alt+F3, belépés,
+  `benzo-gpu intel`, újraindítás.
 - `gpu.lua`: hibrid Intel+NVIDIA laptop, az Intel végzi a videódekódolást
   (javítja a YouTube-akadást)
 - `looknfeel.lua`: 16 px-es lekerekítés, vékony keret
