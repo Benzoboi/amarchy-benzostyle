@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=TLauncher
+Comment=Minecraft launcher
+Exec=nvidia-run /home/benzo/.local/opt/tlauncher/lib/jvm/jre/bin/java -Dfile.encoding=UTF8 -jar /home/benzo/.local/opt/tlauncher/starter-core.jar
+Icon=tlauncher
+Terminal=false
+Path=/home/benzo/.local/opt/tlauncher
+Type=Application
+Categories=Game;
+StartupWMClass=by-gdev-Main

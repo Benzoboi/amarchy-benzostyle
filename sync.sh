@@ -41,6 +41,9 @@ files=(
   .local/bin/material-you-watch
   .local/bin/benzo-files
   .local/bin/benzo-app-update
+  .local/bin/nvidia-run                     # games on the RTX 3060
+  .local/share/applications/steam.desktop   # Steam through nvidia-run
+  .local/share/applications/tlauncher.desktop
   # Files (nautilus) right-click entries
   .local/share/nautilus-python/extensions/benzo_menu.py
   # winsnap plugin source (window snapping)

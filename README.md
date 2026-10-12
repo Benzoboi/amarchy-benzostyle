@@ -91,6 +91,8 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
 - `~/.local/share/nautilus-python/extensions/benzo_menu.py`: fájlkezelő jobb
   klikk – Küldés az asztalra, Rögzítés a tálcán, Megnyitás terminálban,
   Tömörítés ZIP-be, Kicsomagolás ide, Beállítás háttérképként, Új szöveges dokumentum
+- `~/.local/bin/nvidia-run`: programot az RTX 3060-on futtat (PRIME); a Steam és a
+  TLauncher indítója ezt használja, így a játékok az NVIDIA kártyán futnak
 - `~/.local/bin/benzo-files`: az asztal fájlműveletei (áthúzás, másolás,
   beillesztés), Windows-os szabályokkal, felülírás nélkül
 - `~/.local/state/benzo-dock/`: a rögzített appok és az ikonpozíciók
