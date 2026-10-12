@@ -16,6 +16,7 @@ Item {
   property var widgetConfig: ({})
   property var saveConfig: null
   property string widgetId: ""
+  property var setTextEntry: null
 
   readonly property string file: Quickshell.env("HOME") + "/.local/state/benzo-dock/notes/" + (note.widgetId || "note") + ".txt"
   property bool loaded: false
@@ -78,6 +79,7 @@ Item {
           font.family: Style.font.family
           font.pixelSize: 13
           onTextChanged: if (note.loaded) saveTimer.restart()
+          onActiveFocusChanged: if (note.setTextEntry) note.setTextEntry(activeFocus)
 
           Text {
             visible: !edit.text && !edit.activeFocus

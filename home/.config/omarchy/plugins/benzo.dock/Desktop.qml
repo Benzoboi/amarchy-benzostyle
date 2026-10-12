@@ -53,6 +53,10 @@ Item {
   // keyboard access so the compositor hands the keyboard to that window
   property bool releasing: false
 
+  // a widget's text field has focus (Claude, notes): keep the keyboard even
+  // when the pointer leaves the desktop
+  property bool textEntry: false
+
   Timer {
     id: releaseTimer
     interval: 60
@@ -65,6 +69,7 @@ Item {
       // "activewindowv2>>ADDRESS" (empty when nothing is focused)
       if (event.name === "activewindowv2" && event.data && event.data !== "," && event.data.length > 1) {
         if (desk.renaming !== "") desk.renaming = ""
+        desk.textEntry = false
         desk.releasing = true
         releaseTimer.restart()
       }
@@ -438,16 +443,18 @@ Item {
     { type: "weather", label: "Időjárás", glyph: "󰖐" },
     { type: "system", label: "Gépterhelés", glyph: "󰍛" },
     { type: "calendar", label: "Naptár", glyph: "󰃭" },
-    { type: "notes", label: "Jegyzet", glyph: "󰎚" }
+    { type: "notes", label: "Jegyzet", glyph: "󰎚" },
+    { type: "claude", label: "Claude asszisztens", glyph: "✳" }
   ]
   readonly property var widgetFiles: ({
     media: "MediaWidget.qml", clock: "ClockWidget.qml", discord: "DiscordWidget.qml", nordvpn: "NordVpnWidget.qml",
-    weather: "WeatherWidget.qml", system: "SystemWidget.qml", calendar: "CalendarWidget.qml", notes: "NotesWidget.qml"
+    weather: "WeatherWidget.qml", system: "SystemWidget.qml", calendar: "CalendarWidget.qml", notes: "NotesWidget.qml",
+    claude: "ClaudeWidget.qml"
   })
   readonly property var widgetMinCells: ({ media: [3, 2], clock: [2, 1], discord: [3, 3], nordvpn: [3, 2],
-    weather: [3, 2], system: [3, 2], calendar: [3, 3], notes: [2, 2] })
+    weather: [3, 2], system: [3, 2], calendar: [3, 3], notes: [2, 2], claude: [3, 3] })
   readonly property var widgetDefaultCells: ({ media: [4, 2], clock: [3, 1], discord: [3, 4], nordvpn: [3, 3],
-    weather: [3, 2], system: [3, 2], calendar: [3, 3], notes: [3, 3] })
+    weather: [3, 2], system: [3, 2], calendar: [3, 3], notes: [3, 3], claude: [4, 5] })
 
   property var widgets: []
 
@@ -647,7 +654,7 @@ Item {
       // typing never sticks to the desktop. Exclusive while renaming.
       WlrLayershell.keyboardFocus: !deskWin.main ? WlrKeyboardFocus.None
         : desk.renaming !== "" ? WlrKeyboardFocus.Exclusive
-        : deskPointer.hovered && !desk.releasing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        : (deskPointer.hovered || desk.textEntry) && !desk.releasing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
       HoverHandler {
         id: deskPointer
@@ -1006,6 +1013,7 @@ Item {
               if ("widgetConfig" in item) item.widgetConfig = Qt.binding(function() { return widget.w.config || {} })
               if ("saveConfig" in item) item.saveConfig = function(config) { desk.setWidgetConfig(widget.w.id, config) }
               if ("widgetId" in item) item.widgetId = Qt.binding(function() { return widget.w.id })
+              if ("setTextEntry" in item) item.setTextEntry = function(on) { desk.textEntry = on }
             }
           }
 
@@ -1043,9 +1051,13 @@ Item {
           // resize grip: whole cells, never into a neighbour
           Rectangle {
             id: grip
-            // the grip's own hover keeps it up (hovering it steals the widget's
-            // hover, which would hide it again: a flicker loop)
-            visible: widgetHover.hovered || gripMouse.containsMouse || widget.resizing
+            // always there (so its hover can't toggle its own visibility in a
+            // loop), only shown while the pointer is on the widget
+            opacity: widgetHover.hovered || gripMouse.containsMouse || widget.resizing ? 1 : 0
+
+            Behavior on opacity {
+              NumberAnimation { duration: 100 }
+            }
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: 4

@@ -65,7 +65,8 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
   - `Switcher.qml`: az Alt+Tab felülete
   - `SnapLayouts.qml`: a Snap elrendezések panel
   - widgetek: `MediaWidget` (Spotify), `ClockWidget`, `DiscordWidget`, `NordVpnWidget`,
-    `WeatherWidget`, `SystemWidget` (gépterhelés), `CalendarWidget`, `NotesWidget`;
+    `WeatherWidget`, `SystemWidget` (gépterhelés), `CalendarWidget`, `NotesWidget`,
+    `ClaudeWidget` (asszisztens: Claude Code a háttérben, teljes joggal – a felhasználó kérésére);
     elrendezés: `WidgetGrid.js` (cellák, ütközésmentes); hozzáadás az asztal jobb klikkes menüjéből, húzással
     mozgathatók, jobb klikkel eltávolíthatók (`~/.local/state/benzo-dock/widgets.json`)
   - `StartMenu.qml`, `AppsBlock.qml`: Start menü – a tálca felfelé kinyílik

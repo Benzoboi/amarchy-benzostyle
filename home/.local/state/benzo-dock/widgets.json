@@ -33,5 +33,22 @@
     "r": 2,
     "cols": 4,
     "rows": 2
+  },
+  {
+    "id": "system-1791804916050",
+    "type": "system",
+    "c": 12,
+    "r": 4,
+    "cols": 3,
+    "rows": 3
+  },
+  {
+    "id": "claude-1",
+    "type": "claude",
+    "c": 15,
+    "r": 4,
+    "cols": 4,
+    "rows": 3,
+    "config": {}
   }
 ]
