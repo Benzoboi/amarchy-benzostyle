@@ -47,6 +47,7 @@ files=(
   .local/state/benzo-dock/pins.json
   .local/state/benzo-dock/desktop.json
   .local/state/benzo-dock/folder-colors.json
+  .local/state/benzo-dock/widgets.json
 )
 
 # whole directories (backups like *.bak*, *.orig are left out)

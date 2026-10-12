@@ -62,6 +62,10 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
     háttérképként, fájlok fogadása a fájlkezelőből
   - `Switcher.qml`: az Alt+Tab felülete
   - `SnapLayouts.qml`: a Snap elrendezések panel
+  - `MediaWidget.qml`, `ClockWidget.qml`: asztali widgetek (zenelejátszó a
+    Spotifyhoz, óra); hozzáadás az asztal jobb klikkes menüjéből, húzással
+    mozgathatók, jobb klikkel eltávolíthatók (`~/.local/state/benzo-dock/widgets.json`)
+  - `StartMenu.qml`, `AppsBlock.qml`: Start menü – a tálca felfelé kinyílik
   - `PowerBar.qml`: kis tálca bal lent (zárolás, alvó mód, kijelentkezés,
     újraindítás, kikapcsolás; a kockázatos műveletek második kattintásra futnak)
   - `QuickSettings.qml`: gyorsbeállítások (Wi-Fi, Bluetooth, Ne zavarjanak,

@@ -17,6 +17,8 @@ import qs.Commons
 //    opens together (right click on it acts on all); Delete, F2, Enter,
 //    Ctrl+A, Ctrl+C, Ctrl+V
 //  - folders can be colored (right click on a folder)
+//  - widgets (MediaWidget.qml, ClockWidget.qml): "Widget hozzáadása" in the
+//    desktop menu; drag to move, right click to remove; kept in widgets.json
 //  - files dragged in from the file manager land here (or in a folder icon);
 //    file operations go through ~/.local/bin/benzo-files
 // Icon positions are kept in ~/.local/state/benzo-dock/desktop.json.
@@ -144,6 +146,7 @@ Item {
     { label: "Új mappa", glyph: "󰉗", run: function() { desk.newFolder() } },
     { label: "Új szöveges dokumentum", glyph: "󰈙", run: function() { desk.newTextDocument() } },
     { label: "Frissítés", glyph: "󰑐", run: function() { desk.refresh() } },
+    { label: "Widget hozzáadása", glyph: "󰕮", submenu: "widgets" },
     { label: "Asztal megnyitása", glyph: "󰇄", run: function() { desk.dock.openPath(desk.folder, true) } },
     { separator: true },
     { label: "Háttérkép módosítása", glyph: "󰸉", cmd: "omarchy-theme-bg-switcher" },
@@ -407,6 +410,55 @@ Item {
     positionsFile.reload()
     colorsFile.reload()
     desk.revision++
+  }
+
+  // ---- widgets ----
+
+  readonly property var widgetTypes: [
+    { type: "media", label: "Zenelejátszó (Spotify)", glyph: "󰎆" },
+    { type: "clock", label: "Óra", glyph: "󰥔" }
+  ]
+  property var widgets: [] // [{ id, type, x, y }] on the main screen
+
+  FileView {
+    id: widgetsFile
+    path: Quickshell.env("HOME") + "/.local/state/benzo-dock/widgets.json"
+    printErrors: false
+    onLoaded: {
+      try {
+        desk.widgets = JSON.parse(text())
+      } catch (e) {
+        desk.widgets = []
+      }
+    }
+  }
+
+  function saveWidgets() {
+    widgetsFile.setText(JSON.stringify(desk.widgets, null, 2) + "\n")
+  }
+
+  function addWidget(type, x, y) {
+    var id = type + "-" + Date.now()
+    desk.widgets = desk.widgets.concat([{ id: id, type: type, x: Math.round(x), y: Math.round(y) }])
+    desk.saveWidgets()
+  }
+
+  function removeWidget(id) {
+    desk.widgets = desk.widgets.filter(function(w) { return w.id !== id })
+    desk.saveWidgets()
+  }
+
+  function moveWidget(id, x, y) {
+    desk.widgets = desk.widgets.map(function(w) {
+      return w.id === id ? { id: w.id, type: w.type, x: Math.round(x), y: Math.round(y) } : w
+    })
+    desk.saveWidgets()
+  }
+
+  function widgetChoices(x, y) {
+    return [{ title: "Widget hozzáadása" }].concat(desk.widgetTypes.map(function(t) {
+      return { label: t.label, glyph: t.glyph, run: function() { desk.addWidget(t.type, x, y) } }
+    }))
   }
 
   // ---- folder colors ----
@@ -831,6 +883,49 @@ Item {
         }
       }
 
+      // ---- widgets ----
+
+      Repeater {
+        model: deskWin.main ? desk.widgets : []
+
+        Item {
+          id: widget
+          required property var modelData
+
+          x: modelData.x
+          y: modelData.y
+          z: 5
+          width: loader.item ? loader.item.implicitWidth : 0
+          height: loader.item ? loader.item.implicitHeight : 0
+
+          Loader {
+            id: loader
+            anchors.fill: parent
+            source: widget.modelData.type === "media" ? "MediaWidget.qml"
+              : widget.modelData.type === "clock" ? "ClockWidget.qml" : ""
+          }
+
+          // drag anywhere on the widget to move it (buttons still click)
+          DragHandler {
+            id: widgetDrag
+            target: widget
+            onActiveChanged: {
+              if (!active) desk.moveWidget(widget.modelData.id, widget.x, widget.y)
+            }
+          }
+
+          TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: function(point) {
+              var p = widget.mapToItem(deskWin.contentItem, point.position.x, point.position.y)
+              deskWin.openMenu(p.x, p.y, [
+                { label: "Widget eltávolítása", glyph: "󰆴", danger: true, run: function() { desk.removeWidget(widget.modelData.id) } }
+              ])
+            }
+          }
+        }
+      }
+
       // "pin" hint while an icon is dragged over the dock strip
       Rectangle {
         visible: deskWin.overDock
@@ -1008,6 +1103,10 @@ Item {
                   danger: !!row.modelData.danger
                   onTriggered: {
                     var item = row.modelData
+                    if (item.submenu === "widgets") {
+                      deskWin.openMenu(deskWin.menuX, deskWin.menuY, desk.widgetChoices(deskWin.menuX, deskWin.menuY))
+                      return
+                    }
                     deskWin.menuOpen = false
                     if (item.run) item.run()
                     else if (item.cmd) Util.execDetached(item.cmd)
