@@ -22,6 +22,7 @@ import qs.Commons
 // Alt+Tab (Switcher.qml): drawn here, driven by ~/.config/hypr/alttab.lua.
 // Snap layouts (SnapLayouts.qml): resting on a title bar's maximize button.
 // Quick settings (QuickSettings.qml): Super+A or the corner bar's button.
+// Power tray (PowerBar.qml): lock / sleep / log out / restart / shut down, bottom left.
 //
 // Snap Assist: when winsnap snaps a window to one half of a screen it calls
 // `omarchy-shell benzodock snapAssist <json>`; the other windows are then offered
@@ -323,6 +324,10 @@ Item {
 
   QuickSettings {
     id: quickUi
+  }
+
+  PowerBar {
+    dock: root
   }
 
   // ---- Maximized windows ----------------------------------------------------

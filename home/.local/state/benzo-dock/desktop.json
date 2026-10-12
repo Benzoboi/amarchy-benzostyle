@@ -1,26 +1,38 @@
 {
-  "alexander-slattery-LI748t0BK8w-unsplash.jpg": {
-    "c": 0,
-    "r": 4
+  "Adobe": {
+    "c": 1,
+    "r": 0
   },
-  "brave-browser.desktop": {
-    "c": 0,
+  "ai.storyteller.photocraft.desktop": {
+    "c": 8,
     "r": 1
   },
-  "foot.desktop": {
-    "c": 0,
-    "r": 3
+  "alexander-slattery-LI748t0BK8w-unsplash.jpg": {
+    "c": 7,
+    "r": 0
   },
-  "org.gnome.Nautilus.desktop": {
+  "brave-browser.desktop": {
+    "c": 3,
+    "r": 0
+  },
+  "discord.desktop": {
+    "c": 2,
+    "r": 0
+  },
+  "foot.desktop": {
+    "c": 6,
+    "r": 0
+  },
+  "kijelöléskor asztalon jelölödjenek ki az appok és tömegesen lehessen velük vegrehajtani vmit.md": {
     "c": 0,
     "r": 0
   },
-  "spotify.desktop": {
-    "c": 0,
-    "r": 2
+  "org.gnome.Nautilus.desktop": {
+    "c": 5,
+    "r": 0
   },
-  "Adobe": {
-    "c": 0,
-    "r": 5
+  "spotify.desktop": {
+    "c": 4,
+    "r": 0
   }
 }

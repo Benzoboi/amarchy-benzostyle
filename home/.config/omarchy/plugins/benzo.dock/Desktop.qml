@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Hyprland
@@ -12,7 +13,9 @@ import qs.Commons
 //    double click opens, drag rearranges, drag onto the dock pins it
 //  - right click on an icon: open, pin, rename, delete
 //  - right click on the desktop: the basics (apps, terminal, new folder, ...)
-//  - select with a frame or Ctrl+click; Delete, F2, Enter, Ctrl+A, Ctrl+C, Ctrl+V
+//  - select with a frame or Ctrl+click; right click on a selection acts on all
+//    of it; Delete, F2, Enter, Ctrl+A, Ctrl+C, Ctrl+V
+//  - folders can be colored (right click on a folder)
 //  - files dragged in from the file manager land here (or in a folder icon);
 //    file operations go through ~/.local/bin/benzo-files
 // Icon positions are kept in ~/.local/state/benzo-dock/desktop.json.
@@ -108,6 +111,7 @@ Item {
   }
   property string renaming: ""
   property string pendingRename: "" // new folder: rename once it shows up
+  property string pendingSelect: "" // new file: select once it shows up
 
   readonly property var desktopActions: [
     { label: "Alkalmazások", glyph: "󰀻", cmd: "omarchy-menu toggle apps" },
@@ -115,6 +119,8 @@ Item {
     { label: "Fájlkezelő", glyph: "󰉋", cmd: "uwsm-app -- nautilus --new-window" },
     { separator: true },
     { label: "Új mappa", glyph: "󰉗", run: function() { desk.newFolder() } },
+    { label: "Új szöveges dokumentum", glyph: "󰈙", run: function() { desk.newTextDocument() } },
+    { label: "Frissítés", glyph: "󰑐", run: function() { desk.refresh() } },
     { label: "Asztal megnyitása", glyph: "󰇄", run: function() { desk.dock.openPath(desk.folder, true) } },
     { separator: true },
     { label: "Háttérkép módosítása", glyph: "󰸉", cmd: "omarchy-theme-bg-switcher" },
@@ -261,6 +267,11 @@ Item {
     delete next[oldName]
     desk.positions = next
     desk.savePositions()
+    if (desk.colors[oldName]) {
+      var color = desk.colors[oldName]
+      desk.setFolderColor([oldName], "")
+      desk.setFolderColor([newName], color)
+    }
     Util.execArgv(["mv", "-n", "--", desk.folder + "/" + oldName, desk.folder + "/" + newName])
   }
 
@@ -293,6 +304,60 @@ Item {
     printErrors: false
     onLoaded: desk.themeName = text().trim()
     onFileChanged: reload()
+  }
+
+  function uniqueName(base, ext) {
+    var names = {}
+    for (var i = 0; i < files.count; i++) names[files.get(i, "fileName")] = true
+    var name = base + ext
+    for (var n = 2; names[name]; n++) name = base + " (" + n + ")" + ext
+    return name
+  }
+
+  // Like Windows: a new empty text file on the desktop, opened in Omawrite.
+  function newTextDocument() {
+    var name = desk.uniqueName("Új szöveges dokumentum", ".txt")
+    var path = desk.folder + "/" + name
+    desk.pendingSelect = name
+    Util.execArgv(["sh", "-c", ': > "$1" && exec uwsm-app -- omawrite "$1"', "sh", path])
+  }
+
+  // Re-read the folder, positions and folder colors.
+  function refresh() {
+    files.folder = ""
+    files.folder = "file://" + desk.folder
+    positionsFile.reload()
+    colorsFile.reload()
+    desk.revision++
+  }
+
+  // ---- folder colors ----
+
+  readonly property var folderColors: ["#e5534b", "#f0883e", "#e3b341", "#57ab5a", "#39c5cf", "#539bf5", "#b083f0", "#ec6cb9"]
+  property var colors: ({}) // folder name -> color
+
+  FileView {
+    id: colorsFile
+    path: Quickshell.env("HOME") + "/.local/state/benzo-dock/folder-colors.json"
+    printErrors: false
+    onLoaded: {
+      try {
+        desk.colors = JSON.parse(text())
+      } catch (e) {
+        desk.colors = {}
+      }
+    }
+  }
+
+  function setFolderColor(names, color) {
+    var next = {}
+    for (var k in desk.colors) next[k] = desk.colors[k]
+    names.forEach(function(n) {
+      if (color) next[n] = color
+      else delete next[n]
+    })
+    desk.colors = next
+    colorsFile.setText(JSON.stringify(next, null, 2) + "\n")
   }
 
   function trash(path) {
@@ -330,7 +395,24 @@ Item {
       }
 
       function iconMenu(name, path, isDir) {
-        return iconMenuItems(name, path, isDir).filter(function(item) { return !item.hidden })
+        var items = desk.isSelected(name) ? desk.selectedItems() : []
+        var list = items.length > 1 ? bulkMenuItems(items) : iconMenuItems(name, path, isDir)
+        return list.filter(function(item) { return !item.hidden })
+      }
+
+      // right click on a multi-selection: act on all of it
+      function bulkMenuItems(items) {
+        var n = items.length
+        var folders = items.filter(function(it) { return it.isDir }).map(function(it) { return it.name })
+        return [
+          { title: n + " elem kijelölve" },
+          { label: "Megnyitás (" + n + ")", glyph: "󰏌", run: function() { items.forEach(function(it) { desk.open(it.name, it.path, it.isDir) }) } },
+          { label: "Másolás", glyph: "󰆏", run: function() { desk.fileOp(["copy"].concat(items.map(function(it) { return it.path }))) } },
+          { label: "Rögzítés a tálcán (" + n + ")", glyph: "󰐃", run: function() { items.forEach(function(it) { desk.pin(it.name, it.path, it.isDir) }) } },
+          { colors: true, hidden: folders.length === 0, names: folders },
+          { separator: true },
+          { label: "Törlés (" + n + ")", glyph: "󰆴", danger: true, run: function() { items.forEach(function(it) { desk.trash(it.path) }) } }
+        ]
       }
 
       function iconMenuItems(name, path, isDir) {
@@ -338,6 +420,7 @@ Item {
           { label: "Megnyitás", glyph: "󰏌", run: function() { desk.open(name, path, isDir) } },
           { label: "Rögzítés a tálcán", glyph: "󰐃", run: function() { desk.pin(name, path, isDir) } },
           { label: "Beállítás háttérképként", glyph: "󰸉", hidden: !desk.isImage(path), run: function() { desk.setWallpaper(path) } },
+          { colors: true, hidden: !isDir, names: [name] },
           { separator: true },
           { label: "Átnevezés", glyph: "󰑕", run: function() { desk.renaming = name } },
           { label: "Törlés", glyph: "󰆴", danger: true, run: function() {
@@ -467,6 +550,10 @@ Item {
           }
 
           Component.onCompleted: {
+            if (desk.pendingSelect === fileName) {
+              desk.pendingSelect = ""
+              desk.selectOnly([fileName])
+            }
             if (desk.pendingRename === fileName) {
               desk.pendingRename = ""
               desk.selectOnly([fileName])
@@ -501,6 +588,20 @@ Item {
             smooth: true
             mipmap: true
             source: desk.iconOf(icon.fileName, icon.filePath, icon.fileIsDir)
+            opacity: icon.dragging ? 0.75 : 1
+            // a colored folder draws the tinted copy below instead
+            visible: !icon.folderColor
+          }
+
+          readonly property string folderColor: fileIsDir ? (desk.colors[fileName] || "") : ""
+
+          MultiEffect {
+            visible: !!icon.folderColor
+            source: iconImage
+            anchors.fill: iconImage
+            colorization: 1.0
+            colorizationColor: icon.folderColor || "white"
+            brightness: 0.1
             opacity: icon.dragging ? 0.75 : 1
           }
 
@@ -706,7 +807,7 @@ Item {
                 id: row
                 required property var modelData
                 Layout.fillWidth: true
-                Layout.preferredHeight: modelData.separator ? 9 : 34
+                Layout.preferredHeight: modelData.separator ? 9 : modelData.title ? 26 : modelData.colors ? 40 : 34
 
                 Rectangle {
                   visible: !!row.modelData.separator
@@ -719,8 +820,68 @@ Item {
                   color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.12)
                 }
 
+                Text {
+                  visible: !!row.modelData.title
+                  anchors.verticalCenter: parent.verticalCenter
+                  anchors.left: parent.left
+                  anchors.leftMargin: 10
+                  text: row.modelData.title || ""
+                  color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.6)
+                  font.family: Style.font.family
+                  font.pixelSize: 11
+                }
+
+                // folder colors: a row of swatches, the last one resets
+                Row {
+                  visible: !!row.modelData.colors
+                  anchors.verticalCenter: parent.verticalCenter
+                  anchors.left: parent.left
+                  anchors.leftMargin: 10
+                  spacing: 6
+
+                  Repeater {
+                    model: row.modelData.colors ? desk.folderColors.concat([""]) : []
+
+                    Rectangle {
+                      id: swatch
+                      required property var modelData
+                      width: 20
+                      height: 20
+                      radius: 10
+                      color: modelData || "transparent"
+                      border.width: modelData ? (swatchMouse.containsMouse ? 2 : 0) : 1
+                      border.color: modelData ? Color.foreground : Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.5)
+                      scale: swatchMouse.containsMouse ? 1.15 : 1
+
+                      Behavior on scale {
+                        NumberAnimation { duration: 80 }
+                      }
+
+                      Text {
+                        visible: !swatch.modelData
+                        anchors.centerIn: parent
+                        text: "󰅖"
+                        color: Color.foreground
+                        font.family: Style.font.family
+                        font.pixelSize: 11
+                      }
+
+                      MouseArea {
+                        id: swatchMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                          deskWin.menuOpen = false
+                          desk.setFolderColor(row.modelData.names, swatch.modelData)
+                        }
+                      }
+                    }
+                  }
+                }
+
                 MenuRow {
-                  visible: !row.modelData.separator
+                  visible: !row.modelData.separator && !row.modelData.title && !row.modelData.colors
                   anchors.fill: parent
                   label: row.modelData.label || ""
                   glyph: row.modelData.glyph || ""

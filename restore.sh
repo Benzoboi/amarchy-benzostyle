@@ -43,6 +43,10 @@ cp "$HB/hyprbars/hyprbars.so" "$H/.local/lib/hyprland/hyprbars.so.new"
 mv -f "$H/.local/lib/hyprland/hyprbars.so.new" "$H/.local/lib/hyprland/hyprbars.so"
 echo "$(pkg-config --modversion hyprland)-$(stat -c %Y /usr/include/hyprland/src/version.h)" >"$H/.local/state/hyprland-plugins.version"
 
+echo "==> desktop settings"
+gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,maximize,close'
+xdg-mime default omawrite.desktop text/plain text/markdown text/x-markdown
+
 echo "==> services and theme"
 chmod +x "$H"/.local/bin/{material-you,material-you-watch,benzo-files}
 systemctl --user daemon-reload

@@ -1,4 +1,6 @@
 gtk-theme='adw-gtk3-dark'
 icon-theme='Yaru-blue'
 color-scheme='prefer-dark'
+button-layout='appmenu:minimize,maximize,close'
+text-editor=omawrite.desktop
 omarchy-theme=material-you

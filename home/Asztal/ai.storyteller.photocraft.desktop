@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=PhotoCraft
+Icon=ai.storyteller.photocraft
+Exec=gtk-launch ai.storyteller.photocraft

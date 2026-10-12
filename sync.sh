@@ -29,6 +29,9 @@ files=(
   .config/chromium-flags.conf
   .config/gtk-3.0/gtk.css
   .config/gtk-4.0/gtk.css
+  .config/gtk-3.0/settings.ini
+  .config/gtk-4.0/settings.ini
+  .config/mimeapps.list
   .config/user-dirs.dirs
   .config/systemd/user/material-you-watch.service
   # scripts
@@ -41,6 +44,7 @@ files=(
   # dock pins and desktop icon positions
   .local/state/benzo-dock/pins.json
   .local/state/benzo-dock/desktop.json
+  .local/state/benzo-dock/folder-colors.json
 )
 
 # whole directories (backups like *.bak*, *.orig are left out)
@@ -82,6 +86,8 @@ cp -a "$HB/hyprbars/csd.cpp" "$HB/hyprbars/csd.hpp" "$REPO/patches/hyprbars-new/
   echo "gtk-theme=$(gsettings get org.gnome.desktop.interface gtk-theme)"
   echo "icon-theme=$(gsettings get org.gnome.desktop.interface icon-theme)"
   echo "color-scheme=$(gsettings get org.gnome.desktop.interface color-scheme)"
+  echo "button-layout=$(gsettings get org.gnome.desktop.wm.preferences button-layout)"
+  echo "text-editor=$(xdg-mime query default text/plain)"
   echo "omarchy-theme=$(cat "$H/.local/state/omarchy/current/theme.name" 2>/dev/null)"
 } >"$REPO/settings.txt"
 

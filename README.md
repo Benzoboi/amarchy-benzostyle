@@ -56,11 +56,14 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
     asztalra, Bezárás), ablak-előnézet hoverre, fájlok rádobása az ikonokra;
     csak teljes méretű ablaknál bújik el
   - `Desktop.qml`: asztali ikonok a `~/Asztal` mappából, dupla kattintás,
-    húzás (a tálcára húzva rögzít), kijelölés kerettel, Delete, F2, Enter,
-    Ctrl+A/C/V, jobb klikkes menük, kép beállítása háttérképként, fájlok
-    fogadása a fájlkezelőből
+    húzás (a tálcára húzva rögzít), kijelölés kerettel, tömeges műveletek a
+    kijelölésen, Delete, F2, Enter, Ctrl+A/C/V, jobb klikkes menük (Új mappa,
+    Új szöveges dokumentum, Frissítés), mappák színezése, kép beállítása
+    háttérképként, fájlok fogadása a fájlkezelőből
   - `Switcher.qml`: az Alt+Tab felülete
   - `SnapLayouts.qml`: a Snap elrendezések panel
+  - `PowerBar.qml`: kis tálca bal lent (zárolás, alvó mód, kijelentkezés,
+    újraindítás, kikapcsolás; a kockázatos műveletek második kattintásra futnak)
   - `QuickSettings.qml`: gyorsbeállítások (Wi-Fi, Bluetooth, Ne zavarjanak,
     Éjszakai fény, Ébren tartás, Energiamód, hangerő, fényerő, akkumulátor)
   - `MenuRow.qml`: közös menüsor
@@ -85,6 +88,10 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
 - `~/.config/brave-flags.conf`: a Brave Wayland- és videóbeállításai
 - `~/.config/gtk-3.0/gtk.css`, `gtk-4.0/gtk.css`: GTK Material színek
 - `~/.config/user-dirs.dirs`: az Asztal mappa
+- `~/.config/gtk-3.0/settings.ini`, `gtk-4.0/settings.ini` és a
+  `button-layout` gsetting: minden appon – □ × gomb
+- `~/.config/mimeapps.list`: a szöveges fájlokat az Omawrite nyitja meg
+- `~/.local/state/benzo-dock/folder-colors.json`: a mappák színei
 - `home/Asztal/*.desktop`: az asztali parancsikonok
 
 ## Fontos tudnivalók
