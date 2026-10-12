@@ -64,6 +64,48 @@ end)
 -- and right away (a config reload while playing)
 hl.config({ cursor = { no_warps = not is_game(hl.get_active_window()) } })
 
+-- Like Windows: switching away from a fullscreen game (Alt+Tab, the dock, a
+-- new window) minimizes the game, and the other window shows normally with
+-- its title bar (Omarchy's default made it take over the fullscreen, without
+-- buttons). Back on the game, it is fullscreen again.
+hl.config({ misc = { on_focus_under_fullscreen = 2 } }) -- 2: the fullscreen one steps back
+
+local game_fullscreen = {} -- address -> the game was fullscreen when last used
+for _, g in ipairs(hl.get_windows()) do -- (a config reload forgets the table)
+  if is_game(g) and g.fullscreen ~= 0 then
+    game_fullscreen[g.address] = true
+  end
+end
+
+hl.on("window.active", function(w)
+  if w == nil then
+    return
+  end
+  if is_game(w) then
+    if w.fullscreen ~= 0 then
+      game_fullscreen[w.address] = true
+    elseif game_fullscreen[w.address] then
+      hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle", window = "address:" .. w.address }))
+    end
+    return
+  end
+  if w.workspace == nil then
+    return
+  end
+  for _, g in ipairs(hl.get_windows()) do
+    if g.address ~= w.address and game_fullscreen[g.address] and is_game(g) and g.mapped
+      and g.workspace ~= nil and g.workspace.id == w.workspace.id then
+      hl.dispatch(hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:" .. g.address }))
+    end
+  end
+end)
+
+hl.on("window.close", function(w)
+  if w ~= nil then
+    game_fullscreen[w.address] = nil
+  end
+end)
+
 local function raise(w)
   if w ~= nil and w.floating then
     hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = "address:" .. w.address }))
