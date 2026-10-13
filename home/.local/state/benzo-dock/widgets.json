@@ -49,7 +49,9 @@
     "r": 4,
     "cols": 4,
     "rows": 3,
-    "config": {}
+    "config": {
+      "session": "83736edf-0d1a-4962-bf3f-9947caa09dbb"
+    }
   },
   {
     "id": "notes-1791808540010",

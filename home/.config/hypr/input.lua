@@ -44,6 +44,19 @@
 --   },
 -- })
 
+-- Windows-style touchpad clicks: pressing the bottom-left area is a left
+-- click, the bottom-right area a right click. Tap to click works too: a
+-- one-finger tap is a left click, a two-finger tap a right click.
+hl.config({
+  input = {
+    touchpad = {
+      clickfinger_behavior = false,
+      tap_to_click = true,
+      tap_button_map = "lrm",
+    },
+  },
+})
+
 -- App-specific touchpad scroll speeds.
 -- o.window("(Alacritty|kitty|foot)", { scroll_touchpad = 1.5 })
 -- o.window("com.mitchellh.ghostty", { scroll_touchpad = 0.2 })
