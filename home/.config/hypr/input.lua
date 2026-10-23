@@ -53,6 +53,9 @@ hl.config({
       clickfinger_behavior = false,
       tap_to_click = true,
       tap_button_map = "lrm",
+      -- reversed (natural) two-finger scrolling, like a Windows touchpad:
+      -- the content follows the fingers (the mouse wheel is unchanged)
+      natural_scroll = true,
     },
   },
 })
