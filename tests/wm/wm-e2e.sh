@@ -5,7 +5,8 @@
 #   tests/wm/wm-e2e.sh            all tests (starts/stops the nested Hyprland)
 #   tests/wm/wm-e2e.sh snap max   only tests whose name contains snap or max
 #   KEEP=1 tests/wm/wm-e2e.sh     leave the nested Hyprland running
-# Two 1920x1080 monitors side by side, 60px reserved at the bottom (the dock).
+# Two 1920x1080 monitors side by side; the dock reserves nothing (windows may
+# go behind it, down to the bottom edge).
 set -u
 cd "$(dirname "$0")"
 HERE=$PWD
@@ -18,12 +19,12 @@ fi
 source ./lib.sh
 
 # --- geometry of a hyprbars window (border 1, title bar 34 above it) ---------
-# expected surface boxes "x y w h" on monitor 1 (work area 1920x1020)
-LEFT="1 35 958 984"; RIGHT="961 35 958 984"
-TOPLEFT="1 35 958 474"; TOPRIGHT="961 35 958 474"
-BOTTOMLEFT="1 545 958 474"; BOTTOMRIGHT="961 545 958 474"
-MAX="0 34 1920 1046" # maximized: no border, covers the dock strip too
-LEFT2="1921 35 958 984"; RIGHT2="2881 35 958 984"; MAX2="1920 34 1920 1046"
+# expected surface boxes "x y w h" on monitor 1 (work area: the whole 1920x1080)
+LEFT="1 35 958 1044"; RIGHT="961 35 958 1044"
+TOPLEFT="1 35 958 504"; TOPRIGHT="961 35 958 504"
+BOTTOMLEFT="1 575 958 504"; BOTTOMRIGHT="961 575 958 504"
+MAX="0 34 1920 1046" # maximized: no border
+LEFT2="1921 35 958 1044"; RIGHT2="2881 35 958 1044"; MAX2="1920 34 1920 1046"
 
 zone() { nlua "print(hl.plugin.winsnap.state ~= nil and hl.plugin.winsnap.state(hl.get_window('class:$1').address) or '?')"; }
 ws() { field "$1" '.workspace.name'; }
@@ -64,7 +65,7 @@ if T open-basic; then
   g=($(geom a1))
   near "${g[1]}" 35 200 && [ $((g[1] - 35)) -ge 0 ] && ok=1 || ok=0
   check "címsor a képernyőn belül (felső széle >= 0)" 1 "$([ $((g[1] - 35)) -ge 0 ] && echo 1 || echo 0)"
-  check "alja a dock fölött" 1 "$([ $((g[1] + g[3] + 1)) -le 1020 ] && echo 1 || echo 0)"
+  check "alja a képernyőn belül" 1 "$([ $((g[1] + g[3] + 1)) -le 1080 ] && echo 1 || echo 0)"
   spawn a2
   check "második ablak fókuszban" a2 "$(active)"
   check "második ablak legfelül" a2 "$(topmost)"
@@ -101,13 +102,24 @@ if T drag-move; then
   check "nem snappelt" none "$(zone d1)"
 fi
 
+if T bottom-reach; then
+  spawn br1; place br1 400 300 800 500
+  read x y <<<"$(barxy br1)"
+  drag $x $y $x $((y + 470))
+  g=($(geom br1))
+  check "az ablak lehúzható a dock mögé, a kijelző aljáig" 1 "$([ $((g[1] + g[3])) -gt 1040 ] && echo 1 || echo 0)"
+  sleep 0.8
+  g2=($(geom br1))
+  check "és ott is marad (nem tolja fel semmi)" "${g[1]}" "${g2[1]}"
+fi
+
 if T drag-big-shrinks; then
   spawn e1 # opens big (1840x920)
   read x y <<<"$(barxy e1 900)"
   drag $x $y $((x + 100)) $((y + 300))
   g=($(geom e1))
   check "nagy ablak megfogva negyed méretű lesz (szélesség)" 1 "$(near ${g[2]} 958 6 && echo 1 || echo 0)"
-  check "nagy ablak megfogva negyed méretű lesz (magasság)" 1 "$(near ${g[3]} 474 40 && echo 1 || echo 0)"
+  check "nagy ablak megfogva negyed méretű lesz (magasság)" 1 "$(near ${g[3]} 504 40 && echo 1 || echo 0)"
   check "az egér a címsoron marad" 1 "$([ $((x + 100)) -ge ${g[0]} ] && [ $((x + 100)) -le $((g[0] + g[2])) ] && echo 1 || echo 0)"
 fi
 
@@ -178,7 +190,7 @@ fi
 if T max-resized-snap; then
   spawn l1; place l1 400 300 800 500
   read x y <<<"$(barxy l1)"; drag $x $y 0 500
-  place l1 1 35 700 984 # the user narrowed the snapped window
+  place l1 1 35 700 1044 # the user narrowed the snapped window
   click $(btn l1 max) 0.8
   checkgeom "átméretezett snap után is maximalizál" "$MAX" "$(geom l1)"
 fi
@@ -483,17 +495,17 @@ if T browser; then
   checkgeom "újra -> az eredeti méret és hely" "$g0" "$(geom chromium)"
   g=($(geom chromium)); tx=$((g[0] + g[2] - 260)); ty=$((g[1] + 14))
   drag $tx $ty 0 500
-  checkgeom "fülsávval bal szélre -> bal fele" "1 1 958 1018" "$(geom chromium)"
+  checkgeom "fülsávval bal szélre -> bal fele" "1 1 958 1078" "$(geom chromium)"
   drag 700 14 900 400
   g=($(geom chromium)); g0a=($g0)
   # (its old size was big: big windows come loose as a quarter, as asked)
-  check "lehúzva -> negyed méret" "958 508" "${g[2]} ${g[3]}"
+  check "lehúzva -> negyed méret" "958 538" "${g[2]} ${g[3]}"
   a=$(addr chromium)
   key -k F11; sleep 1.2
   check "F11 -> teljes képernyő" 1 "$([ "$(field chromium .fullscreen)" != 0 ] && echo 1 || echo 0)"
   key -k F11; sleep 1.2
   check "F11 újra -> vissza" 0 "$(field chromium .fullscreen)"
-  check "teljes képernyő után a korábbi méret (nem maximalizált)" "958 508" "$(geom chromium | cut -d' ' -f3-)"
+  check "teljes képernyő után a korábbi méret (nem maximalizált)" "958 538" "$(geom chromium | cut -d' ' -f3-)"
   V click 1663 14; sleep 0.2
   key -M logo -k Up -m logo; sleep 0.8
   key -k F11; sleep 1.2; key -k F11; sleep 1.5

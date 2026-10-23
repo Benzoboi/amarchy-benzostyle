@@ -88,7 +88,8 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
 
 ### Omarchy shell (`~/.config/omarchy/`)
 - `plugins/benzo.dock/`
-  - `Dock.qml`: tálca középen, rögzített appokkal (fájlok és mappák is),
+  - `Dock.qml`: tálca középen; nem foglal le sávot, az ablakok mögé is
+    mehetnek a kijelző aljáig (a tálca fölöttük látszik), rögzített appokkal (fájlok és mappák is),
     átrendezés húzással, jobb klikkes menü (Új ablak, Rögzítés, Parancsikon az
     asztalra, Bezárás), ablak-előnézet hoverre, fájlok rádobása az ikonokra;
     csak teljes méretű ablaknál bújik el
@@ -157,7 +158,7 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
 
 ## Tesztek
 
-- `tests/wm/wm-e2e.sh`: az ablakkezelés teljes tesztje (124 ellenőrzés:
+- `tests/wm/wm-e2e.sh`: az ablakkezelés teljes tesztje (126 ellenőrzés:
   megnyitás, fókusz, húzás, snap, gombok, Super+nyilak, monitorváltás,
   letálcázás, Alt+Tab, ablakmemória, párbeszédablakok, saját címsoros appok,
   Chromium, Brave, X11). Egy külön, beágyazott Hyprlandben fut két 1920x1080-as

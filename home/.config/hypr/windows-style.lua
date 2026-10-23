@@ -21,7 +21,7 @@ hl.config({
 -- floating tool windows. (Hyprland allows only one truly maximized window per
 -- workspace, so a large centered size is used instead; the title bar's
 -- maximize button still toggles a real maximize.) The margins leave room for
--- the 60px dock strip at the bottom and the 34px title bar.
+-- the 34px title bar and keep the window clear of the dock at first.
 -- Only native Wayland apps: X11 apps (Java launchers like TLauncher, Steam
 -- dialogs, Wine games) size their own windows and break when resized.
 o.window({ modal = false, tag = "negative:floating-window", xwayland = false }, { size = { "monitor_w-80", "monitor_h-160" } })

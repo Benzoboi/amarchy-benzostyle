@@ -685,10 +685,10 @@ Item {
       // Always the full screen height (transparent, input only where the mask
       // says): resizing the surface for the start menu made the dock flicker.
       implicitHeight: modelData.height
-      // Like the Windows taskbar, the dock keeps its strip free of windows
-      // (the corner bar sits inside it); maximized windows still cover it.
-      exclusionMode: ExclusionMode.Normal
-      exclusiveZone: root.dockHeight + root.bottomGap
+      // The dock reserves no strip: windows may go behind it, down to the
+      // bottom edge of the screen (it stays drawn above them); maximized
+      // windows still hide it.
+      exclusionMode: ExclusionMode.Ignore
       color: "transparent"
       mask: Region { item: dock.startHere ? startCatcher : dock.revealed ? hitArea : edgeTrigger }
 

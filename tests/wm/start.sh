@@ -15,7 +15,7 @@ before=$(ls "$XDG_RUNTIME_DIR/hypr")
 (
   cd "$WMTEST_DIR"
   unset HYPRLAND_INSTANCE_SIGNATURE
-  env PATH="$HERE/stubs:$PATH" WMTEST_STUBS="$HERE/stubs" WMTEST_STAGE="${WMTEST_STAGE:-$HERE/stage}" BENZO_WINDOW_MEMORY="$WMTEST_DIR/window-positions.tsv" \
+  env PATH="$HERE/stubs:$PATH" WMTEST_STUBS="$HERE/stubs" WMTEST_DOCK="${WMTEST_DOCK:-0}" WMTEST_STAGE="${WMTEST_STAGE:-$HERE/stage}" BENZO_WINDOW_MEMORY="$WMTEST_DIR/window-positions.tsv" \
     WINSNAP_LOG="$WMTEST_DIR/winsnap.log" \
     setsid Hyprland -c "$HERE/nested.lua" >"$WMTEST_DIR/hyprland.out" 2>&1 &
   echo $! > "$WMTEST_DIR/pid"
