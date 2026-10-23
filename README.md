@@ -67,7 +67,10 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
   (maximalizálva, ha úgy zárták), már megjelenéskor, ugrás nélkül; a
   párbeszédablakok a saját méretükön nyílnak.
   A plugin mindig a valódi méretből tudja, hogy egy ablak snappelt-e, így az
-  állapota sosem avul el.
+  állapota sosem avul el. Az appoknak is megmondja, maximalizáltak-e (a
+  Hyprland magától mindenkinek azt mondja, hogy igen, és ettől a Brave
+  maximalizálás gombja és dupla kattintása csak minden második-harmadik
+  alkalommal működött).
 - `alttab.lua`: Alt+Tab a legutóbb használt ablakok élő előnézetével
 - `windows-keys.lua`: Win+Tab feladatnézet, Win+N értesítések + naptár, Win (önmagában) Start menü, Win+V vágólap, Win+Shift+S
   képkivágás, Win+E fájlkezelő, Ctrl+Shift+Esc feladatkezelő
@@ -154,10 +157,10 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
 
 ## Tesztek
 
-- `tests/wm/wm-e2e.sh`: az ablakkezelés teljes tesztje (121 ellenőrzés:
+- `tests/wm/wm-e2e.sh`: az ablakkezelés teljes tesztje (124 ellenőrzés:
   megnyitás, fókusz, húzás, snap, gombok, Super+nyilak, monitorváltás,
   letálcázás, Alt+Tab, ablakmemória, párbeszédablakok, saját címsoros appok,
-  Chromium, X11). Egy külön, beágyazott Hyprlandben fut két 1920x1080-as
+  Chromium, Brave, X11). Egy külön, beágyazott Hyprlandben fut két 1920x1080-as
   monitorral; a valódi asztalt és a dockot nem érinti, közben lehet dolgozni.
   `tests/wm/wm-e2e.sh snap max` csak a nevükben ezt tartalmazó teszteket
   futtatja. A frissen fordított pluginokat teszteli (`WMTEST_INSTALLED=1`: a

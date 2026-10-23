@@ -77,7 +77,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <unordered_map>
@@ -117,7 +116,6 @@ struct SSnapState {
     bool          touched = false; // the user moved / resized / snapped it
     bool          pendingMax = false; // the app asked to open maximized
     std::optional<CBox> dragOrigin;    // where the current drag picked it up
-    std::chrono::steady_clock::time_point leftFullscreen; // when it last left fullscreen
 };
 
 struct SMemory {
@@ -266,11 +264,23 @@ static eZone effectiveZone(PHLWINDOW w) {
 
 // Maximized windows are square and borderless, like on Windows. Applied right
 // away (not through a spawned hyprctl) so it can never land out of order.
+// Tell the app the truth about being maximized. Hyprland tells every app it
+// is maximized from the start (to keep shadows away; the tiled states it sends
+// too do that already). Browsers then got confused: their maximize button and
+// title-bar double-click worked once, then they thought they were maximized
+// already and sent nothing at all.
+static void tellMaximized(PHLWINDOW w, bool maximized) {
+    if (!w || w->m_isX11 || !w->m_xdgSurface || !w->m_xdgSurface->m_toplevel)
+        return;
+    w->m_xdgSurface->m_toplevel->setMaximized(maximized);
+}
+
 static void setLook(PHLWINDOW w, bool maximized) {
     auto* st = stateFor(w, true);
     if (!st || st->maxLook == maximized)
         return;
     st->maxLook = maximized;
+    tellMaximized(w, maximized);
     for (const char* prop : {"rounding", "border_size"})
         (void)Config::Actions::setProp(prop, maximized ? "0" : "unset", w);
     // the border is part of the reserved area: recompute it now, the
@@ -666,6 +676,10 @@ static void onMouseButton(const IPointer::SButtonEvent& e) {
         g_pressPos = g_pInputManager->getMouseCoordsInternal();
         return;
     }
+    if (const auto& dc = g_layoutManager->dragController(); dc->mode() != MBIND_INVALID) {
+        const auto t = dc->target();
+        WSLOG("left release: drag mode={} target={} ours={}", (int)dc->mode(), t && t->window() ? addrStr(t->window()) : std::string("-"), !g_dragWindow.expired());
+    }
     if (!g_dragWindow.expired()) {
         WSLOG("left release while dragging");
         finishDrag();
@@ -938,20 +952,18 @@ static void onClientStateRequest(PHLWINDOWREF ref, bool minimize, std::optional<
         return;
     }
 
-    // Hyprland tells every app it is maximized (so they drop their shadows),
-    // so their own maximize button always asks to *un*maximize: that is a
-    // toggle. A real maximize request only maximizes.
+    // The app knows whether it is maximized (tellMaximized), so its request
+    // means just that: maximize, or restore.
     if (maximize.has_value()) {
-        WSLOG("client {} request '{}'", *maximize ? "maximize" : "unmaximize", w->m_title);
-        // Leaving fullscreen (F11, a video), browsers ask to be maximized
-        // again, because Hyprland told them they were: keep what it was.
-        const auto* st = stateFor(w, false);
-        if (*maximize && (isFullscreen(w) || (st && std::chrono::steady_clock::now() - st->leftFullscreen < std::chrono::milliseconds(1500)))) {
-            WSLOG("  ignored: just left fullscreen");
-            return;
-        }
-        if (!*maximize || effectiveZone(w) != ZONE_MAX)
+        const eZone zone = effectiveZone(w);
+        WSLOG("client {} request '{}' (now {})", *maximize ? "maximize" : "unmaximize", w->m_title, zoneName(zone));
+        if (*maximize && zone != ZONE_MAX)
             toggleMaximize(w);
+        else if (!*maximize && zone == ZONE_MAX)
+            restore(w);
+        else
+            syncLook(w); // (it was told something stale: tell it again)
+        tellMaximized(w, effectiveZone(w) == ZONE_MAX);
     }
 }
 
@@ -1131,6 +1143,9 @@ static void applyMemory(PHLWINDOW w) {
 // before the window maps
 static void onWindowOpenEarly(PHLWINDOW w) {
     watchWindow(w);
+    // not maximized (Hyprland just told it so; winsnap maximizes it for real
+    // if it should be)
+    tellMaximized(w, false);
     // dialogs keep their own size (the "open big" rule is for main windows)
     auto& size = w->m_ruleApplicator->static_.size;
     if (isDialog(w) && size && size->x == OPEN_SIZE_X)
@@ -1164,11 +1179,6 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     loadMemory();
     g_listeners.push_back(Event::bus()->m_events.window.openEarly.listen([](PHLWINDOW w) { onWindowOpenEarly(w); }));
     g_listeners.push_back(Event::bus()->m_events.window.close.listen([](PHLWINDOW w) { rememberWindow(w); }));
-    g_listeners.push_back(Event::bus()->m_events.window.fullscreen.listen([](PHLWINDOW w) {
-        if (w && !isFullscreen(w))
-            if (auto* st = stateFor(w, true))
-                st->leftFullscreen = std::chrono::steady_clock::now();
-    }));
     g_listeners.push_back(Event::bus()->m_events.window.open.listen([](PHLWINDOW w) { onWindowOpen(w); }));
     for (const auto& w : Desktop::windowState()->windows())
         watchWindow(w);

@@ -45,7 +45,7 @@ btn() { # btn CLASS close|max|min -> x y of that title-bar button
 }
 click() { V click "$1" "$2"; sleep "${3:-0.5}"; }
 drag() { V move "$1" "$2"; sleep 0.15; V drag "$1" "$2" "$3" "$4" "${5:-30}" "${6:-60}"; sleep "${7:-0.9}"; }
-fresh() { closeall; nlua "hl.plugin.winsnap.forget()" >/dev/null; N reload >/dev/null; sleep 0.4; V move 1910 1050; sleep 0.2; }
+fresh() { fixsize; closeall; nlua "hl.plugin.winsnap.forget()" >/dev/null; N reload >/dev/null; sleep 0.4; V move 1910 1050; sleep 0.2; }
 want() { # run test $1 when it matches the filter
   [ $# -gt 0 ] || return 0
   local t=$1; shift
@@ -373,9 +373,9 @@ if T x11-snap; then
 fi
 
 if T csd-buttons; then
-  # the app's own maximize button sends unset_maximized (Hyprland tells every
-  # app it is maximized), minimize sends set_minimized
-  gspawn test.csd --csd --unmaximize-after 900 --minimize-after 2600; g0=($(geom test.csd))
+  # the app knows it is not maximized: its own maximize button sends
+  # set_maximized, its restore button unset_maximized, minimize set_minimized
+  gspawn test.csd --csd --maximize-after 900 --minimize-after 2600; g0=($(geom test.csd))
   sleep 0.9
   checkgeom "saját maximalizálás gomb -> teljes képernyő" "0 0 1920 1080" "$(geom test.csd)"
   check "zóna: max" max "$(zone test.csd)"
@@ -384,16 +384,18 @@ if T csd-buttons; then
 fi
 
 if T ssd-gtk-buttons; then
-  gspawn test.ssd --unmaximize-after 900; sleep 1.2
+  gspawn test.ssd --maximize-after 900; sleep 1.2
   checkgeom "GTK app (szerveroldali kerettel) maximalizálás kérése" "$MAX" "$(geom test.ssd)"
 fi
 
 if T csd-restore; then
-  gspawn test.csd2 --csd --unmaximize-after 1200; g0="$(geom test.csd2)"
+  gspawn test.csd2 --csd --maximize-after 1200 --unmaximize-after 3200; g0="$(geom test.csd2)"
   sleep 1.5
   checkgeom "maximalizált" "0 0 1920 1080" "$(geom test.csd2)"
+  sleep 2.2
+  checkgeom "az app saját visszaállítás gombja -> eredeti" "$g0" "$(geom test.csd2)"
   nlua "benzo_maximize(hl.get_window('class:test.csd2').address)" >/dev/null; sleep 0.6
-  checkgeom "címsor gombbal vissza az eredetire" "$g0" "$(geom test.csd2)"
+  checkgeom "benzo_maximize -> újra teljes" "0 0 1920 1080" "$(geom test.csd2)"
 fi
 
 if T memory-max; then
@@ -497,6 +499,34 @@ if T browser; then
   key -k F11; sleep 1.2; key -k F11; sleep 1.5
   checkgeom "maximalizáltan F11 ki-be -> maximalizált marad" "0 0 1920 1080" "$(geom chromium)"
   pkill -f "user-data-dir=$WMTEST_DIR/chromium" 2>/dev/null; sleep 1
+fi
+
+if T brave-repeat; then
+  # Brave's own maximize: many times in a row (it used to work once, then the
+  # app thought it was maximized already and sent nothing)
+  rm -rf "$WMTEST_DIR/brave"
+  (WAYLAND_DISPLAY=$NWL DISPLAY= setsid brave --user-data-dir="$WMTEST_DIR/brave" --ozone-platform=wayland \
+     --no-first-run --no-default-browser-check --disable-gpu about:blank >"$WMTEST_DIR/brave.log" 2>&1 &)
+  for _ in $(seq 1 100); do [ -n "$(addr brave-browser)" ] && break; sleep 0.2; done; sleep 3
+  V move 1910 1050; sleep 0.2
+  okd=0; okb=0
+  for r in 1 2 3 4 5 6; do # title-bar double-click (empty tab strip)
+    g=($(geom brave-browser))
+    if [ "${g[2]}" -ge 1900 ]; then tx=1200; ty=18; want=small; else tx=$((g[0] + 400)); ty=$((g[1] + 18)); want=big; fi
+    V click $tx $ty; sleep 0.1; V click $tx $ty; sleep 1.3
+    n=($(geom brave-browser))
+    { [ $want = big ] && [ "${n[2]}" -ge 1900 ]; } || { [ $want = small ] && [ "${n[2]}" -lt 1900 ]; } && okd=$((okd + 1))
+  done
+  check "Brave dupla kattintás 6x egymás után" 6 "$okd"
+  for r in 1 2 3 4 5 6; do # the [] button (Brave: tab search, -, [], x)
+    g=($(geom brave-browser))
+    if [ "${g[2]}" -ge 1900 ]; then by=$((g[1] + 16)); want=small; else by=$((g[1] + 30)); want=big; fi
+    V click $((g[0] + g[2] - 38)) $by; sleep 1.3
+    n=($(geom brave-browser))
+    { [ $want = big ] && [ "${n[2]}" -ge 1900 ]; } || { [ $want = small ] && [ "${n[2]}" -lt 1900 ]; } && okb=$((okb + 1))
+  done
+  check "Brave □ gomb 6x egymás után" 6 "$okb"
+  pkill -f "user-data-dir=$WMTEST_DIR/brave" 2>/dev/null; sleep 1
 fi
 
 closeall

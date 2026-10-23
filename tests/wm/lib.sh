@@ -38,3 +38,13 @@ gspawn() { local id=$1; shift
 }
 # geometry by window title
 geomt() { N clients -j | jq -r --arg t "$1" '[.[] | select(.title == $t)][0] | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"'; }
+# the host may shrink the nested windows (its own size rules): put both
+# outputs back to 1920x1080 before a test
+fixsize() {
+  local sizes; sizes=$(nlua 'for _,m in ipairs(hl.get_monitors()) do print(m.width .. "x" .. m.height) end' | sort -u)
+  [ "$sizes" = "1920x1080" ] && return 0
+  for a in $(hyprctl -i "$HOST_SIG" clients -j | jq -r '.[] | select(.class == "aquamarine") | .address'); do
+    hyprctl -i "$HOST_SIG" dispatch "hl.dsp.window.resize({ x = 1920, y = 1080, exact = true, window = \"address:$a\" })" >/dev/null
+  done
+  sleep 1
+}
