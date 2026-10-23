@@ -541,6 +541,27 @@ if T brave-repeat; then
   pkill -f "user-data-dir=$WMTEST_DIR/brave" 2>/dev/null; sleep 1
 fi
 
+if T brave-reopen; then
+  # reopen Brave (remembered size) and double-click its tab strip right away:
+  # it must maximize and stay maximized (the opening placement used to pull it back)
+  rm -rf "$WMTEST_DIR/brave"
+  blaunch() { rm -rf "$WMTEST_DIR/brave/Default/Sessions"
+    (WAYLAND_DISPLAY=$NWL DISPLAY= setsid brave --user-data-dir="$WMTEST_DIR/brave" --ozone-platform=wayland \
+       --no-first-run --no-default-browser-check --disable-gpu about:blank >>"$WMTEST_DIR/brave.log" 2>&1 &)
+    for _ in $(seq 1 200); do [ -n "$(addr brave-browser)" ] && break; sleep 0.05; done; }
+  bquit() { ndsp "hl.dsp.window.close({ window = \"address:$(addr brave-browser)\" })"; sleep 1.5
+    pkill -TERM -f "user-data-dir=$WMTEST_DIR/brave"; sleep 2; }
+  blaunch; sleep 3; place brave-browser 300 150 1000 700; sleep 0.5; bquit
+  for r in 1 2 3; do
+    blaunch; sleep 1
+    g=($(geom brave-browser)); tx=$((g[0] + g[2] - 300)); ty=$((g[1] + 18))
+    V click $tx $ty; sleep 0.12; V click $((tx + 1)) $ty; sleep 2.2
+    check "újranyitott Brave dupla kattintásra maximalizál és úgy marad ($r.)" "1920 1080" "$(geom brave-browser | cut -d' ' -f3-)"
+    V click 1600 18; sleep 0.12; V click 1601 18; sleep 1.2 # back to normal, then quit
+    bquit
+  done
+fi
+
 closeall
 summary; rc=$?
 [ -n "${STARTED:-}" ] && [ -z "${KEEP:-}" ] && ./stop.sh

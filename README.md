@@ -158,7 +158,7 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
 
 ## Tesztek
 
-- `tests/wm/wm-e2e.sh`: az ablakkezelés teljes tesztje (126 ellenőrzés:
+- `tests/wm/wm-e2e.sh`: az ablakkezelés teljes tesztje (129 ellenőrzés:
   megnyitás, fókusz, húzás, snap, gombok, Super+nyilak, monitorváltás,
   letálcázás, Alt+Tab, ablakmemória, párbeszédablakok, saját címsoros appok,
   Chromium, Brave, X11). Egy külön, beágyazott Hyprlandben fut két 1920x1080-as
