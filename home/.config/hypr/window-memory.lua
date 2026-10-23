@@ -4,7 +4,8 @@
 -- Maximized / snapped windows, fullscreen windows and games are left out, and
 -- a second window of an app already sitting there is shifted down-right.
 
-local FILE = os.getenv("HOME") .. "/.local/state/benzo-dock/window-positions.tsv"
+-- (BENZO_WINDOW_MEMORY: the nested test compositor keeps its own file)
+local FILE = os.getenv("BENZO_WINDOW_MEMORY") or (os.getenv("HOME") .. "/.local/state/benzo-dock/window-positions.tsv")
 local saved = {} -- class -> { mon, x, y, w, h } (x/y relative to the monitor)
 
 local function load()
@@ -72,11 +73,24 @@ local function remember(w)
   store()
 end
 
-hl.on("window.close", remember)
+-- winsnap 2 keeps the memory itself (and opens windows there before they
+-- show); this file is only the fallback for the old plugin
+local function plugin_remembers()
+  return hl.plugin.winsnap ~= nil and hl.plugin.winsnap.remembers ~= nil
+end
+
+hl.on("window.close", function(w)
+  if not plugin_remembers() then
+    remember(w)
+  end
+end)
 
 -- The saved geometry for an app class (or nil). windows-style.lua's single
 -- window.open authority asks for it and, if there is one, calls benzo_place.
 function benzo_saved_geom(class)
+  if plugin_remembers() then
+    return nil
+  end
   return class ~= nil and saved[class] or nil
 end
 

@@ -1,0 +1,3 @@
+#!/bin/bash
+# test stub: the nested test compositor must never talk to the real shell
+echo "$(date +%s.%N) $*" >> "${WMTEST_DIR:-/tmp}/shell-calls.log"

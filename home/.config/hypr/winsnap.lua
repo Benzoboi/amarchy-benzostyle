@@ -6,6 +6,7 @@
 --   Drag a snapped window away           -> it gets its old size back
 --   SUPER + arrows                       -> snap like Win + arrows
 --                                           (Down on a normal window minimizes)
+--   SUPER + SHIFT + Left / Right         -> to the next monitor
 if hl.plugin.winsnap ~= nil then
   -- An app's own maximize button goes through winsnap (covers the bars,
   -- square corners), so Hyprland must not handle the request itself.
@@ -22,5 +23,16 @@ if hl.plugin.winsnap ~= nil then
   for _, key in ipairs({ "LEFT", "RIGHT", "UP", "DOWN" }) do
     hl.unbind("SUPER + " .. key)
     o.bind("SUPER + " .. key, "Snap window " .. key:lower(), snap(key:lower()))
+  end
+
+  -- Win+Shift+Left/Right: the window to the next monitor, like Windows (it
+  -- stays maximized / snapped). Omarchy had window swapping (tiling) here.
+  if hl.plugin.winsnap.move_monitor ~= nil then
+    for _, key in ipairs({ "LEFT", "RIGHT" }) do
+      hl.unbind("SUPER + SHIFT + " .. key)
+      o.bind("SUPER + SHIFT + " .. key, "Move window to the " .. key:lower() .. " monitor", function()
+        hl.plugin.winsnap.move_monitor(key:lower())
+      end)
+    end
   end
 end

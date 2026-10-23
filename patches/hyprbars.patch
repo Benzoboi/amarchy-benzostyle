@@ -12,7 +12,7 @@ index 59c7a93..9249778 100644
  
  all: $(TARGET)
 diff --git i/hyprbars/barDeco.cpp w/hyprbars/barDeco.cpp
-index c27653d..356cc06 100644
+index c27653d..df31e3f 100644
 --- i/hyprbars/barDeco.cpp
 +++ w/hyprbars/barDeco.cpp
 @@ -25,6 +25,8 @@
@@ -47,7 +47,7 @@ index c27653d..356cc06 100644
      if (!inputIsValid())
          return;
  
-@@ -151,8 +162,7 @@ void CHyprBar::onTouchUp(Event::SCallbackInfo& info, ITouch::SUpEvent e) {
+@@ -151,12 +162,17 @@ void CHyprBar::onTouchUp(Event::SCallbackInfo& info, ITouch::SUpEvent e) {
  
  void CHyprBar::onMouseMove(Vector2D coords) {
      // ensure proper redraws of button icons on hover when using hardware cursors
@@ -57,7 +57,17 @@ index c27653d..356cc06 100644
  
      if (!m_bDragPending || m_bTouchEv || !validMapped(m_pWindow) || m_touchId != 0)
          return;
-@@ -238,7 +248,7 @@ void CHyprBar::handleDownEvent(Event::SCallbackInfo& info, std::optional<ITouch:
+ 
++    // like Windows, a drag starts only after the cursor moved a few pixels
++    // (a click or double-click with a little jitter is not a drag)
++    const auto MOVED = g_pInputManager->getMouseCoordsInternal() - m_pressPos;
++    if (std::hypot(MOVED.x, MOVED.y) < 5.0)
++        return;
++
+     m_bDragPending = false;
+     handleMovement();
+ }
+@@ -238,11 +254,12 @@ void CHyprBar::handleDownEvent(Event::SCallbackInfo& info, std::optional<ITouch:
  
      if (!ON_DOUBLE_CLICK.empty() &&
          std::chrono::duration_cast<std::chrono::milliseconds>(Time::steadyNow() - m_lastMouseDown).count() < 400 /* Arbitrary delay I found suitable */) {
@@ -66,7 +76,25 @@ index c27653d..356cc06 100644
          m_bDragPending = false;
      } else {
          m_lastMouseDown = Time::steadyNow();
-@@ -276,6 +286,62 @@ void CHyprBar::handleMovement() {
+         m_bDragPending  = true;
++        m_pressPos      = g_pInputManager->getMouseCoordsInternal();
+     }
+ }
+ 
+@@ -270,12 +287,75 @@ void CHyprBar::handleUpEvent(Event::SCallbackInfo& info) {
+ }
+ 
+ void CHyprBar::handleMovement() {
++    // The drag starts at the first motion, a few pixels away from where the
++    // button went down: move the window along first, so the point grabbed
++    // stays under the cursor (like Windows).
++    const auto PWINDOW = m_pWindow.lock();
++    const auto DELTA   = (g_pInputManager->getMouseCoordsInternal() - m_pressPos).round();
++    if (PWINDOW && PWINDOW->m_isFloating && (DELTA.x != 0 || DELTA.y != 0) && std::abs(DELTA.x) < 200 && std::abs(DELTA.y) < 200)
++        (void)Config::Actions::move(DELTA, true, PWINDOW);
+     g_pKeybindManager->changeMouseBindMode(MBIND_MOVE);
+     m_bDraggingThis = true;
+     Log::logger->log(Log::DEBUG, "[hyprbars] Dragging initiated on {:x}", (uintptr_t)m_pWindow.lock().get());
      return;
  }
  
@@ -129,7 +157,7 @@ index c27653d..356cc06 100644
  bool CHyprBar::doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButtonPadding, Config::INTEGER barHeight, Vector2D COORDS, const bool BUTTONSRIGHT) {
      //check if on a button
      float offset = barPadding;
-@@ -285,8 +351,13 @@ bool CHyprBar::doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButt
+@@ -285,8 +365,13 @@ bool CHyprBar::doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButt
          Vector2D   currentPos = Vector2D{(BUTTONSRIGHT ? BARBUF.x - barButtonPadding - b.size - offset : offset), (BARBUF.y - b.size) / 2.0}.floor();
  
          if (VECINRECT(COORDS, currentPos.x, currentPos.y, currentPos.x + b.size + barButtonPadding, currentPos.y + b.size)) {
@@ -145,7 +173,7 @@ index c27653d..356cc06 100644
              return true;
          }
  
-@@ -350,18 +421,33 @@ void CHyprBar::renderBarButtons(CBox* barBox, const float scale, const float a)
+@@ -350,18 +435,33 @@ void CHyprBar::renderBarButtons(CBox* barBox, const float scale, const float a)
      const auto visibleCount    = getVisibleButtonCount(BARBUTTONPADDING, BARPADDING, Vector2D{barBox->w, barBox->h}, scale);
      const bool INVALIDATEICONS = m_bButtonsDirty || m_bWindowSizeChanged;
  
@@ -181,7 +209,7 @@ index c27653d..356cc06 100644
          }
  
          color.a *= a;
-@@ -372,8 +458,23 @@ void CHyprBar::renderBarButtons(CBox* barBox, const float scale, const float a)
+@@ -372,8 +472,23 @@ void CHyprBar::renderBarButtons(CBox* barBox, const float scale, const float a)
  
          g_pHyprOpenGL->renderRect(buttonBox, color, {.round = static_cast<int>(std::round(scaledButtonSize / 2.0)), .roundingPower = 2.F});
  
@@ -205,7 +233,7 @@ index c27653d..356cc06 100644
  }
  
  void CHyprBar::renderBarButtonsText(CBox* barBox, const float scale, const float a) {
-@@ -415,16 +516,20 @@ void CHyprBar::renderBarButtonsText(CBox* barBox, const float scale, const float
+@@ -415,16 +530,20 @@ void CHyprBar::renderBarButtonsText(CBox* barBox, const float scale, const float
          const auto iconY = barBox->y + barBox->height / 2.0 - button.iconTex->m_size.y / 2.0;
          CBox       pos   = {iconX, iconY, button.iconTex->m_size.x, button.iconTex->m_size.y};
  
@@ -234,7 +262,7 @@ index c27653d..356cc06 100644
      }
  }
  
-@@ -436,6 +541,10 @@ void CHyprBar::draw(PHLMONITOR pMonitor, const float& a) {
+@@ -436,6 +555,10 @@ void CHyprBar::draw(PHLMONITOR pMonitor, const float& a) {
          g_pDecorationPositioner->repositionDeco(this);
      }
  
@@ -245,7 +273,7 @@ index c27653d..356cc06 100644
      if (m_hidden || !validMapped(m_pWindow) || !ENABLED)
          return;
  
-@@ -653,6 +762,11 @@ void CHyprBar::updateRules() {
+@@ -653,6 +776,11 @@ void CHyprBar::updateRules() {
  
      if (PWINDOW->m_ruleApplicator->m_otherProps.props.contains(g_pGlobalState->nobarRuleIdx))
          m_hidden = truthy(PWINDOW->m_ruleApplicator->m_otherProps.props.at(g_pGlobalState->nobarRuleIdx)->effect);
@@ -257,7 +285,7 @@ index c27653d..356cc06 100644
      if (PWINDOW->m_ruleApplicator->m_otherProps.props.contains(g_pGlobalState->barColorRuleIdx))
          m_bForcedBarColor = CHyprColor(Config::ParserUtils::parseColor(PWINDOW->m_ruleApplicator->m_otherProps.props.at(g_pGlobalState->barColorRuleIdx)->effect).value_or(0));
      if (PWINDOW->m_ruleApplicator->m_otherProps.props.contains(g_pGlobalState->titleColorRuleIdx))
-@@ -665,6 +779,9 @@ void CHyprBar::updateRules() {
+@@ -665,6 +793,9 @@ void CHyprBar::updateRules() {
  }
  
  void CHyprBar::damageOnButtonHover() {
@@ -267,7 +295,7 @@ index c27653d..356cc06 100644
      const auto BARPADDING       = g_pGlobalState->config.barPadding->value();
      const auto BARBUTTONPADDING = g_pGlobalState->config.barButtonPadding->value();
      const auto HEIGHT           = g_pGlobalState->config.barHeight->value();
-@@ -675,17 +792,22 @@ void CHyprBar::damageOnButtonHover() {
+@@ -675,17 +806,22 @@ void CHyprBar::damageOnButtonHover() {
  
      const auto COORDS = cursorRelativeToBar();
  
@@ -300,7 +328,7 @@ index c27653d..356cc06 100644
 +    }
  }
 diff --git i/hyprbars/barDeco.hpp w/hyprbars/barDeco.hpp
-index a3b4e2d..9707c3d 100644
+index a3b4e2d..f83fc46 100644
 --- i/hyprbars/barDeco.hpp
 +++ w/hyprbars/barDeco.hpp
 @@ -1,5 +1,9 @@
@@ -313,7 +341,16 @@ index a3b4e2d..9707c3d 100644
  #define WLR_USE_UNSTABLE
  
  #include <hyprland/src/render/decorations/IHyprWindowDecoration.hpp>
-@@ -93,6 +97,8 @@ class CHyprBar : public IHyprWindowDecoration {
+@@ -72,6 +76,8 @@ class CHyprBar : public IHyprWindowDecoration {
+     std::optional<CHyprColor>  m_bForcedTitleColor;
+ 
+     Time::steady_tp            m_lastMouseDown = Time::steadyNow();
++    // where the button went down (global), so a drag keeps that grab point
++    Vector2D                   m_pressPos;
+ 
+     PHLANIMVAR<CHyprColor>     m_cRealBarColor;
+ 
+@@ -93,6 +99,8 @@ class CHyprBar : public IHyprWindowDecoration {
      void handleDownEvent(Event::SCallbackInfo& info, std::optional<ITouch::SDownEvent> touchEvent);
      void handleUpEvent(Event::SCallbackInfo& info);
      void handleMovement();
@@ -322,7 +359,7 @@ index a3b4e2d..9707c3d 100644
      bool doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButtonPadding, Config::INTEGER barHeight, Vector2D COORDS, bool BUTTONSRIGHT);
  
      CBox assignedBoxGlobal();
-@@ -115,6 +121,18 @@ class CHyprBar : public IHyprWindowDecoration {
+@@ -115,6 +123,18 @@ class CHyprBar : public IHyprWindowDecoration {
      // store hover state for buttons as a bitfield
      unsigned int m_iButtonHoverState = 0;
  

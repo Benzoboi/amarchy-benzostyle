@@ -88,3 +88,27 @@ hl.on("window.close", function(w)
     geom[w.address] = nil
   end
 end)
+
+-- Snap Assist / Snap Layouts pick: snap a window into a zone, also when it is
+-- minimized (it first gets its real size back, so un-snapping it later
+-- restores that size and not the small dock rectangle).
+--   hyprctl repl 'benzo_snap_to("0x...", "right", "HDMI-A-1")'
+function benzo_snap_to(address, zone, monitor)
+  local w = hl.get_window(target(address))
+  if w == nil or hl.plugin.winsnap == nil then
+    return
+  end
+  local mon = (monitor ~= nil and hl.get_monitor(monitor)) or hl.get_active_monitor()
+  if w.workspace ~= nil and w.workspace.name == "special:minimized" then
+    benzo_suppress_restore(500)
+    local ws = mon ~= nil and mon.active_workspace ~= nil and tostring(mon.active_workspace.id) or "1"
+    hl.dispatch(hl.dsp.window.move({ workspace = ws, follow = false, window = target(address) }))
+    local g = geom[address]
+    if g ~= nil then
+      set_geom(address, g.x, g.y, g.w, g.h)
+      geom[address] = nil
+    end
+  end
+  hl.plugin.winsnap.snap_window(address, zone, mon ~= nil and mon.name or nil)
+  hl.dispatch(hl.dsp.focus({ window = target(address) }))
+end

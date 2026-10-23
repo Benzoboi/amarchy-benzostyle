@@ -67,6 +67,11 @@ function benzo_maximize(address)
   if w == nil then
     return
   end
+  -- winsnap 2 knows the real state (it floats a tiled window first, too)
+  if hl.plugin.winsnap ~= nil and hl.plugin.winsnap.state ~= nil then
+    hl.plugin.winsnap.toggle_maximize(address)
+    return
+  end
   if not w.floating then
     hl.dispatch(hl.dsp.window.float({ action = "on", window = "address:" .. address }))
     w = hl.get_window("address:" .. address)
@@ -347,6 +352,11 @@ local function keep_title_visible(w, whole)
   if w.workspace ~= nil and (w.workspace.name or ""):sub(1, 8) == "special:" then
     return
   end
+  -- snapped / maximized by winsnap: it sits exactly where it belongs
+  local snapper = hl.plugin.winsnap
+  if snapper ~= nil and snapper.state ~= nil and snapper.state(w.address) ~= "none" then
+    return
+  end
   local m = w.monitor
   local x, y, sw, sh = w.at.x, w.at.y, w.size.x, w.size.y
   -- how much of the top must stay on screen (hyprbars bar height, or ~0 for
@@ -406,29 +416,39 @@ end
 -- opened in the wrong place or half off-screen. Now a single function decides
 -- everything, in a fixed order, and is simply re-run a few times because apps
 -- resize themselves while starting. Every run leaves the same, consistent
--- result, so the runs can never contradict each other.
+-- result, so the runs can never contradict each other, and they stop as soon
+-- as the user takes over the window.
 local function settle_window(address, bring_to_front)
   local w = hl.get_window("address:" .. address)
   if w == nil or not w.mapped then
+    return
+  end
+  -- once the user has taken the window (dragged, resized, snapped it, or the
+  -- app reopened maximized), it is theirs: nothing here may move it back
+  local snapper = hl.plugin.winsnap
+  if snapper ~= nil and snapper.touched ~= nil and snapper.touched(address) then
     return
   end
   -- 1. everything floats (Brave and friends open tiled; the title-bar buttons
   --    only work on floating windows)
   force_float(address)
   -- 2. the first runs bring it to the front (later runs don't steal focus if
-  --    the user has already clicked somewhere else)
-  if bring_to_front then
+  --    the user has already clicked somewhere else). Windows a rule opened
+  --    silently on a hidden special workspace stay in the background.
+  local on_special = w.workspace ~= nil and (w.workspace.name or ""):sub(1, 8) == "special:"
+  if bring_to_front and not on_special then
     focus_and_raise(address)
   end
   w = hl.get_window("address:" .. address)
   if w == nil then
     return
   end
-  -- 3. place it: a saved per-app position wins (window-memory.lua, already
-  --    clamped to the work area), otherwise just make sure the whole title bar
-  --    stays on screen
+  -- 3. place it: a saved per-app position wins (winsnap 2 already opened it
+  --    there before it showed; with the old plugin window-memory.lua moves it),
+  --    otherwise just make sure the whole title bar stays on screen
   local g = nil
-  if not is_game(w) and benzo_saved_geom ~= nil then
+  local remembered = snapper ~= nil and snapper.remembers ~= nil
+  if not remembered and not is_game(w) and benzo_saved_geom ~= nil then
     g = benzo_saved_geom(w.class)
   end
   if g ~= nil and benzo_place ~= nil then

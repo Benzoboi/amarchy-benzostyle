@@ -4,7 +4,18 @@
 //  - Drag it to the left / right edge             -> half of the screen
 //  - Drag it into a corner                        -> quarter of the screen
 //  - A translucent preview shows where it will land; release to snap.
-//  - Dragging a snapped/maximized window restores its previous size.
+//  - Dragging a snapped/maximized window away restores it under the cursor:
+//    its old size when that was a normal size, else a quarter of the screen
+//    (big windows always shrink to a quarter when grabbed, as asked).
+//  - Between two monitors the cursor stops at the shared edge while a window
+//    is dragged (an edge barrier like KDE's), so that edge snaps too; push on
+//    to cross over.
+//  - Maximized windows can't be resized from their edges (like Windows).
+//
+// The snap state of a window is only trusted while the window still sits
+// exactly where winsnap put it: once anything else moves or resizes it (the
+// user, the app, a script), it simply counts as a normal window again. So the
+// state can never go stale.
 //
 // Apps that draw their own title bar (Brave, Discord, GTK apps...) ask for
 // minimize / maximize through xdg-shell: minimize sends them to the dock like
@@ -18,8 +29,17 @@
 //   toggle_maximize(address?)  maximize the window (default: active), or restore it
 //   snap_window(address, zone, monitor?)  snap a window, zone = "left" | "right" |
 //                      "max" | "topleft" | "topright" | "bottomleft" | "bottomright"
+//   restore(address)   un-snap / un-maximize a window
 //   key(dir)           Win+Arrow behaviour, dir = "left" | "right" | "up" | "down".
 //                      Returns "minimize" when the window should be minimized.
+//   move_monitor(dir)  Win+Shift+Left/Right: the active window to the next
+//                      monitor, keeping its snap / maximize state
+//   state(address)     the window's zone right now ("none" when not snapped)
+//   touched(address)   true once the user moved, resized or snapped the window
+//   deco_top(address)  height of the grabbable decoration above the content
+//   dialog(address)    true for dialogs (a window with a parent, or modal)
+//   remembers()        true: winsnap keeps the per-app window memory
+//   forget(class?)     drop the saved place of one app (or of all)
 
 #define WLR_USE_UNSTABLE
 
@@ -31,17 +51,21 @@
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/layout/supplementary/DragController.hpp>
 #include <hyprland/src/layout/target/Target.hpp>
+#include <hyprland/src/layout/space/Space.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
 #include <hyprland/src/managers/KeybindManager.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/output/Monitor.hpp>
+#include <hyprland/src/pointer/PointerManager.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
 #include <hyprland/src/render/Renderer.hpp>
+#include <hyprland/src/render/decorations/DecorationPositioner.hpp>
 #include <hyprland/src/render/pass/RectPassElement.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/config/lua/bindings/LuaBindingsInternal.hpp>
+#include <hyprland/src/config/shared/actions/ConfigActions.hpp>
 #include <hyprland/src/config/supplementary/executor/Executor.hpp>
-#include <hyprland/src/config/ConfigValue.hpp>
 #define private public
 #include <hyprland/src/protocols/XDGShell.hpp>
 #undef private
@@ -49,9 +73,16 @@
 
 #include <hyprland/src/debug/log/Logger.hpp>
 #include <linux/input-event-codes.h>
-#include <format>
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <unordered_map>
+#include <format>
+#include <list>
 #include <string>
 #include <vector>
 
@@ -76,12 +107,28 @@ enum eZone : uint8_t {
 };
 
 struct SSnapState {
-    PHLWINDOWREF window;
-    eZone        zone = ZONE_NONE;
-    CBox         restore; // window surface box before snapping
+    PHLWINDOWREF  window;
+    eZone         zone = ZONE_NONE;
+    PHLMONITORREF mon;        // the monitor the zone is on
+    CBox          placed;     // surface box winsnap put the window in
+    CBox          restore;    // surface box before snapping (global coords)
+    std::string   restoreMon; // the monitor `restore` was on
+    bool          maxLook = false; // square corners, no border
+    bool          touched = false; // the user moved / resized / snapped it
+    bool          pendingMax = false; // the app asked to open maximized
+    std::optional<CBox> dragOrigin;    // where the current drag picked it up
+    std::chrono::steady_clock::time_point leftFullscreen; // when it last left fullscreen
 };
 
-static std::vector<SSnapState> g_states;
+struct SMemory {
+    std::string mon;
+    double      x = 0, y = 0, w = 0, h = 0;
+    bool        max = false;
+};
+static std::unordered_map<std::string, SMemory> g_memory;
+
+// a list: pointers to its elements stay valid while others are added
+static std::list<SSnapState> g_states;
 
 // drag tracking
 static PHLWINDOWREF  g_dragWindow;
@@ -90,25 +137,47 @@ static PHLMONITORREF g_dragMonitor;
 static CBox          g_previewBox; // global logical coords
 static PHLMONITORREF g_previewMonitor;
 
+// edge barrier between monitors while dragging
+static constexpr double BARRIER = 90.0; // px to push through the shared edge
+static PHLMONITORREF    g_barrierMon;   // monitor the cursor was on last
+static Vector2D         g_barrierLast;
+static double           g_barrierPush = 0;
+static bool             g_warping     = false;
+
+// where the left button went down; a drag only un-snaps after this many px
+static Vector2D         g_pressPos;
+static constexpr double DRAG_THRESHOLD = 5.0; // (hyprbars starts its drags after the same distance)
+
 static void wslog(const std::string& msg) {
     static FILE* f = [] {
+        // one log per compositor instance (a nested test Hyprland must not
+        // overwrite the session's log)
+        if (const char* path = getenv("WINSNAP_LOG"))
+            return fopen(path, "w");
         const char* dir = getenv("XDG_RUNTIME_DIR");
-        return fopen((std::string(dir ? dir : "/tmp") + "/winsnap.log").c_str(), "w");
+        const char* sig = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+        std::string path = std::string(dir ? dir : "/tmp") + (sig ? std::string("/hypr/") + sig : std::string()) + "/winsnap.log";
+        return fopen(path.c_str(), "w");
     }();
     if (f) {
         fprintf(f, "%s\n", msg.c_str());
         fflush(f);
     }
 }
-#define WSLOG(fmt, ...) wslog(std::format(fmt __VA_OPT__(,) __VA_ARGS__))
+#define WSLOG(fmt, ...) wslog(std::format(fmt __VA_OPT__(, ) __VA_ARGS__))
 
 static std::string boxStr(const CBox& b) {
     return std::format("{:.0f},{:.0f} {:.0f}x{:.0f}", b.x, b.y, b.w, b.h);
 }
 
+static std::string addrStr(PHLWINDOW w) {
+    return std::format("0x{:x}", (uintptr_t)w.get());
+}
+
 static constexpr double EDGE        = 2.0;  // px from monitor edge that triggers a snap
 static constexpr double CORNER_TOP  = 48.0; // px along the top edge that count as a corner
 static constexpr double CORNER_SIDE = 0.2;  // fraction of height along side edges that counts as a corner
+static constexpr double SAME        = 3.0;  // px: still "where winsnap put it"
 
 static SSnapState* stateFor(PHLWINDOW w, bool create) {
     std::erase_if(g_states, [](const auto& s) { return s.window.expired(); });
@@ -116,7 +185,7 @@ static SSnapState* stateFor(PHLWINDOW w, bool create) {
         if (s.window.lock() == w)
             return &s;
     }
-    if (!create)
+    if (!create || !w)
         return nullptr;
     g_states.push_back({.window = w});
     return &g_states.back();
@@ -135,27 +204,6 @@ static CBox zoneBox(PHLMONITOR mon, eZone zone) {
         case ZONE_BOTTOMRIGHT: return {A.x + hw, A.y + hh, A.w - hw, A.h - hh};
         default: return {};
     }
-}
-
-// For floating windows the layout target box is the surface box (decorations excluded).
-static CBox surfaceBox(PHLWINDOW w) {
-    return w->layoutTarget()->position();
-}
-
-static void setSurfaceBox(PHLWINDOW w, const CBox& box) {
-    g_layoutManager->setTargetGeom(box.copy().round(), w->layoutTarget());
-}
-
-// Place the window so that its whole frame (title bar included) fills `box`.
-// The border is about to change with the maximized look (set asynchronously),
-// so plan with the border the window will have, not the one it has now.
-static void placeWindow(PHLWINDOW w, const CBox& box, bool maximized) {
-    static auto PBORDER = CConfigValue<Config::INTEGER>("general:border_size");
-    const double delta  = (maximized ? 0 : *PBORDER) - w->getRealBorderSize();
-    auto         ext    = w->getFullWindowReservedArea();
-    ext.topLeft += Vector2D{delta, delta};
-    ext.bottomRight += Vector2D{delta, delta};
-    setSurfaceBox(w, {box.pos() + ext.topLeft, box.size() - ext.topLeft - ext.bottomRight});
 }
 
 static const char* zoneName(eZone z) {
@@ -179,15 +227,114 @@ static eZone zoneFromName(const std::string& n) {
     return ZONE_NONE;
 }
 
-static void dispatchLua(const std::string& lua) {
-    Config::Supplementary::executor()->spawn("hyprctl dispatch '" + lua + "'");
+static PHLMONITOR monitorNamed(const std::string& name) {
+    for (auto& m : State::monitorState()->monitors()) {
+        if (m->m_name == name)
+            return m;
+    }
+    return nullptr;
 }
 
-// Maximized windows are square and borderless, like on Windows.
-static void setMaximizedLook(PHLWINDOW w, bool maximized) {
-    const auto addr = std::format("address:0x{:x}", (uintptr_t)w.get());
+static PHLMONITOR monitorAt(const Vector2D& p) {
+    for (auto& m : State::monitorState()->monitors()) {
+        if (m->m_enabled && m->logicalBox().containsPoint(p))
+            return m;
+    }
+    return nullptr;
+}
+
+// For floating windows the layout target box is the surface box (decorations excluded).
+static CBox surfaceBox(PHLWINDOW w) {
+    return w->layoutTarget()->position();
+}
+
+static bool sameBox(const CBox& a, const CBox& b) {
+    return std::abs(a.x - b.x) <= SAME && std::abs(a.y - b.y) <= SAME && std::abs(a.w - b.w) <= SAME && std::abs(a.h - b.h) <= SAME;
+}
+
+static bool isFullscreen(PHLWINDOW w) {
+    return Fullscreen::controller()->isFullscreen(w);
+}
+
+// The window's zone, but only while it still sits where winsnap put it.
+static eZone effectiveZone(PHLWINDOW w) {
+    const auto* st = stateFor(w, false);
+    if (!st || st->zone == ZONE_NONE || !w->m_isFloating || isFullscreen(w))
+        return ZONE_NONE;
+    return sameBox(surfaceBox(w), st->placed) ? st->zone : ZONE_NONE;
+}
+
+// Maximized windows are square and borderless, like on Windows. Applied right
+// away (not through a spawned hyprctl) so it can never land out of order.
+static void setLook(PHLWINDOW w, bool maximized) {
+    auto* st = stateFor(w, true);
+    if (!st || st->maxLook == maximized)
+        return;
+    st->maxLook = maximized;
     for (const char* prop : {"rounding", "border_size"})
-        dispatchLua(std::format(R"(hl.dsp.window.set_prop({{ prop = "{}", value = "{}", window = "{}" }}))", prop, maximized ? "0" : "unset", addr));
+        (void)Config::Actions::setProp(prop, maximized ? "0" : "unset", w);
+    // the border is part of the reserved area: recompute it now, the
+    // placement below depends on it
+    g_pDecorationPositioner->forceRecalcFor(w);
+    g_pDecorationPositioner->onWindowUpdate(w);
+}
+
+// The look follows the real state (a maximized window that something else
+// resized gets its border and corners back).
+static void syncLook(PHLWINDOW w) {
+    const auto* st = stateFor(w, false);
+    if (st && st->maxLook && effectiveZone(w) != ZONE_MAX)
+        setLook(w, false);
+}
+
+// The window belongs to the workspace of the monitor it is put on (like at the
+// end of a drag), so it doesn't jump back or vanish with the other workspace.
+static void adoptMonitor(PHLWINDOW w, PHLMONITOR mon) {
+    if (!mon || w->m_monitor.lock() == mon || !mon->m_activeWorkspace)
+        return;
+    const auto ws = w->m_workspace;
+    if (ws && ws->m_isSpecialWorkspace)
+        return;
+    w->layoutTarget()->assignToSpace(mon->m_activeWorkspace->m_space);
+}
+
+static void setSurfaceBox(PHLWINDOW w, CBox box) {
+    box.round();
+    g_layoutManager->setTargetGeom(box, w->layoutTarget());
+    if (const auto mon = monitorAt(box.middle())) {
+        adoptMonitor(w, mon);
+        if (!sameBox(surfaceBox(w), box))
+            g_layoutManager->setTargetGeom(box, w->layoutTarget());
+    }
+}
+
+// Place the window so that its whole frame (title bar included) fills `box`.
+static void placeWindow(PHLWINDOW w, const CBox& box) {
+    const auto ext = w->getFullWindowReservedArea();
+    setSurfaceBox(w, {box.pos() + ext.topLeft, box.size() - ext.topLeft - ext.bottomRight});
+}
+
+// Fit a surface box (plus its decorations) into a monitor's work area.
+static CBox fitInto(PHLWINDOW w, CBox box, PHLMONITOR mon) {
+    const CBox A   = mon->logicalBoxMinusReserved();
+    const auto ext = w->getFullWindowReservedArea();
+    box.w          = std::min(box.w, A.w - ext.topLeft.x - ext.bottomRight.x);
+    box.h          = std::min(box.h, A.h - ext.topLeft.y - ext.bottomRight.y);
+    box.x          = std::clamp(box.x, A.x + ext.topLeft.x, A.x + A.w - ext.bottomRight.x - box.w);
+    box.y          = std::clamp(box.y, A.y + ext.topLeft.y, A.y + A.h - ext.bottomRight.y - box.h);
+    return box;
+}
+
+// The same place on another monitor (relative to the work areas).
+static CBox translateBox(const CBox& box, PHLMONITOR from, PHLMONITOR to) {
+    if (!from || !to || from == to)
+        return box;
+    const CBox F = from->logicalBoxMinusReserved(), T = to->logicalBoxMinusReserved();
+    return {T.x + (box.x - F.x) * (T.w / std::max(F.w, 1.0)), T.y + (box.y - F.y) * (T.h / std::max(F.h, 1.0)), box.w, box.h};
+}
+
+static bool isBig(const CBox& box, const CBox& A) {
+    return box.w >= A.w * 0.6 || box.h >= A.h * 0.6;
 }
 
 // The dock and the corner bar hide while a maximized window is on screen.
@@ -201,40 +348,74 @@ static void requestSnapAssist(PHLWINDOW w, PHLMONITOR mon, eZone zone) {
         return;
     const eZone free = zone == ZONE_LEFT ? ZONE_RIGHT : ZONE_LEFT;
     const CBox  box  = zoneBox(mon, free);
-    const auto  json = std::format(R"({{"monitor":"{}","zone":"{}","exclude":"0x{:x}","x":{:.0f},"y":{:.0f},"w":{:.0f},"h":{:.0f}}})", mon->m_name, zoneName(free),
-                                   (uintptr_t)w.get(), box.x, box.y, box.w, box.h);
+    const auto  json = std::format(R"({{"monitor":"{}","zone":"{}","exclude":"{}","x":{:.0f},"y":{:.0f},"w":{:.0f},"h":{:.0f}}})", mon->m_name, zoneName(free),
+                                   addrStr(w), box.x, box.y, box.w, box.h);
     WSLOG("snap assist {}", json);
     Config::Supplementary::executor()->spawn("omarchy-shell -q benzodock snapAssist '" + json + "'");
 }
 
-static void snap(PHLWINDOW w, PHLMONITOR mon, eZone zone) {
-    if (!w || !mon || !w->m_isFloating)
+// `before`: the box to come back to (default: where the window is now)
+static void snap(PHLWINDOW w, PHLMONITOR mon, eZone zone, std::optional<CBox> before = std::nullopt) {
+    if (!w || !mon || zone == ZONE_NONE || !validMapped(w) || !w->m_isFloating || isFullscreen(w))
         return;
     auto* st = stateFor(w, true);
-    if (st->zone == ZONE_NONE)
-        st->restore = surfaceBox(w);
-    if ((st->zone == ZONE_MAX) != (zone == ZONE_MAX))
-        setMaximizedLook(w, zone == ZONE_MAX);
-    st->zone = zone;
-    placeWindow(w, zoneBox(mon, zone), zone == ZONE_MAX);
+    if (effectiveZone(w) == ZONE_NONE) {
+        st->restore = before.value_or(surfaceBox(w));
+        // the monitor that box is on (not the window's: half of a window
+        // dragged to the edge may already hang over the next monitor)
+        auto from = monitorAt(st->restore.middle());
+        if (!from)
+            from = w->m_monitor.lock();
+        st->restoreMon = from ? from->m_name : mon->m_name;
+    }
+    setLook(w, zone == ZONE_MAX);
+    placeWindow(w, zoneBox(mon, zone));
+    st->zone    = zone;
+    st->mon     = mon;
+    st->placed  = surfaceBox(w);
+    st->touched = true;
     notifyShell();
-    WSLOG("snap zone={} mon={} target={} -> now {}", (int)zone, mon->m_name, boxStr(zoneBox(mon, zone)), boxStr(surfaceBox(w)));
+    WSLOG("snap {} zone={} mon={} target={} -> now {}", addrStr(w), zoneName(zone), mon->m_name, boxStr(zoneBox(mon, zone)), boxStr(st->placed));
 }
 
+// Back to the size and place it had before it was snapped, on the monitor it
+// is on now.
 static void restore(PHLWINDOW w) {
     auto* st = stateFor(w, false);
-    if (!st || st->zone == ZONE_NONE)
+    if (!st)
         return;
-    if (st->zone == ZONE_MAX)
-        setMaximizedLook(w, false);
-    st->zone = ZONE_NONE;
-    auto box = st->restore;
+    const eZone zone = effectiveZone(w);
+    st->zone         = ZONE_NONE;
+    st->touched      = true;
+    setLook(w, false);
+    if (zone == ZONE_NONE)
+        return;
+    auto mon = st->mon.lock();
+    if (!mon)
+        mon = w->m_monitor.lock();
+    if (!mon)
+        return;
+    CBox box = translateBox(st->restore, monitorNamed(st->restoreMon), mon);
     if (box.w < 50 || box.h < 50) {
-        const auto A = w->m_monitor.lock()->logicalBoxMinusReserved();
+        const auto A = mon->logicalBoxMinusReserved();
         box          = {A.x + A.w * 0.2, A.y + A.h * 0.15, A.w * 0.6, A.h * 0.7};
     }
-    setSurfaceBox(w, box);
+    setSurfaceBox(w, fitInto(w, box, mon));
     notifyShell();
+    WSLOG("restore {} -> {}", addrStr(w), boxStr(surfaceBox(w)));
+}
+
+static void toggleMaximize(PHLWINDOW w) {
+    if (!w || !validMapped(w) || isFullscreen(w))
+        return;
+    if (!w->m_isFloating)
+        (void)Config::Actions::floatWindow(Config::Actions::TOGGLE_ACTION_ENABLE, w);
+    if (!w->m_isFloating)
+        return;
+    if (effectiveZone(w) == ZONE_MAX)
+        restore(w);
+    else
+        snap(w, w->m_monitor.lock(), ZONE_MAX);
 }
 
 static eZone zoneAt(const Vector2D& c, PHLMONITOR mon) {
@@ -265,14 +446,6 @@ static eZone zoneAt(const Vector2D& c, PHLMONITOR mon) {
     return ZONE_NONE;
 }
 
-static PHLMONITOR monitorAt(const Vector2D& p) {
-    for (auto& m : State::monitorState()->monitors()) {
-        if (m->m_enabled && m->logicalBox().containsPoint(p))
-            return m;
-    }
-    return nullptr;
-}
-
 static void damagePreview() {
     if (auto m = g_previewMonitor.lock())
         g_pHyprRenderer->damageMonitor(m);
@@ -294,15 +467,125 @@ static void endDrag() {
     g_dragWindow.reset();
     g_dragZone = ZONE_NONE;
     g_dragMonitor.reset();
+    g_barrierMon.reset();
+    g_barrierPush = 0;
     setPreview(nullptr, ZONE_NONE);
 }
 
 static void finishDrag();
 
-static void onMouseMove(const Vector2D& pos) {
+// the zone of a window a drag just picked up: the title bar plugin moves the
+// window along by the few pixels the cursor travelled before the drag began,
+// so the same size at nearly the same place still counts as snapped
+static eZone dragZone(PHLWINDOW w) {
+    const auto* st   = stateFor(w, false);
+    const eZone zone = effectiveZone(w);
+    if (zone != ZONE_NONE || !st || st->zone == ZONE_NONE || isFullscreen(w))
+        return zone;
+    const auto cur = surfaceBox(w);
+    if (std::abs(cur.w - st->placed.w) <= SAME && std::abs(cur.h - st->placed.h) <= SAME && std::abs(cur.x - st->placed.x) < 200 && std::abs(cur.y - st->placed.y) < 200)
+        return st->zone;
+    return ZONE_NONE;
+}
+
+// dragging it changes its size (un-snap / shrink to a quarter)
+static bool needsUnsnap(PHLWINDOW w) {
+    const auto mon = w->m_monitor.lock();
+    return dragZone(w) != ZONE_NONE || (mon && isBig(surfaceBox(w), mon->logicalBoxMinusReserved()));
+}
+
+// A new move drag of `w` started at `pos`: un-snap it under the cursor.
+static void onDragStart(PHLWINDOW w, SP<Layout::ITarget> target, const Vector2D& pos) {
+    auto*      st   = stateFor(w, true);
+    const auto mon0 = w->m_monitor.lock();
+    st->touched     = true;
+    if (!mon0)
+        return;
+    const eZone zone = dragZone(w);
+    const auto  cur  = surfaceBox(w);
+    const CBox  A    = mon0->logicalBoxMinusReserved();
+    WSLOG("drag start {} '{}' at {:.0f},{:.0f} box {} zone {}", addrStr(w), w->m_title, pos.x, pos.y, boxStr(cur), zoneName(zone));
+    if (zone == ZONE_NONE && !isBig(cur, A)) {
+        syncLook(w);
+        st->dragOrigin = cur;
+        return;
+    }
+    // Like Windows: a snapped window gets its old size back; big windows (and
+    // snapped ones whose old size was big too) become a quarter of the screen.
+    const auto ext  = w->getFullWindowReservedArea();
+    Vector2D   size = {std::round(A.w / 2.0) - ext.topLeft.x - ext.bottomRight.x, std::round(A.h / 2.0) - ext.topLeft.y - ext.bottomRight.y};
+    if (zone != ZONE_NONE && !isBig(st->restore, A))
+        size = st->restore.size();
+    // keep the grab point: same fraction across, same height from the top
+    const double frac = std::clamp((pos.x - cur.x) / std::max(cur.w, 1.0), 0.0, 1.0);
+    const double offY = std::clamp(pos.y - cur.y, -ext.topLeft.y, size.y - 1);
+    st->zone          = ZONE_NONE;
+    setLook(w, false);
+    setSurfaceBox(w, {pos.x - frac * size.x, pos.y - offY, size.x, size.y});
+    st->dragOrigin = surfaceBox(w);
+    g_layoutManager->beginDragTarget(target, MBIND_MOVE);
+    if (zone != ZONE_NONE)
+        notifyShell();
+}
+
+// While a window is dragged across the edge two monitors share, hold the
+// cursor at that edge until it has been pushed BARRIER px further.
+static bool edgeBarrier(const Vector2D& pos, Event::SCallbackInfo& info) {
+    const auto mon  = monitorAt(pos);
+    const auto last = g_barrierMon.lock();
+    if (g_warping || !mon || !last || mon == last) {
+        if (mon && mon == last) {
+            const CBox L = last->logicalBox();
+            // moved away from the edge: start over
+            if (pos.x > L.x + 3 && pos.x < L.x + L.w - 4 && pos.y > L.y + 3 && pos.y < L.y + L.h - 4)
+                g_barrierPush = 0;
+        }
+        g_barrierMon  = mon;
+        g_barrierLast = pos;
+        return false;
+    }
+    const CBox L = last->logicalBox();
+    Vector2D   edge = pos;
+    double     over = 0;
+    if (pos.x >= L.x + L.w)
+        edge.x = L.x + L.w - 1, over = pos.x - edge.x;
+    else if (pos.x < L.x)
+        edge.x = L.x, over = edge.x - pos.x;
+    if (pos.y >= L.y + L.h)
+        edge.y = L.y + L.h - 1, over = std::max(over, pos.y - edge.y);
+    else if (pos.y < L.y)
+        edge.y = L.y, over = std::max(over, edge.y - pos.y);
+    g_barrierPush += over;
+    if (over <= 0 || g_barrierPush >= BARRIER) {
+        g_barrierPush = 0;
+        g_barrierMon  = mon;
+        g_barrierLast = pos;
+        return false;
+    }
+    g_warping = true;
+    Pointer::mgr()->warpTo(edge);
+    info.cancelled = true;
+    g_pInputManager->simulateMouseMovement();
+    g_warping = false;
+    return true;
+}
+
+static void onMouseMove(const Vector2D& pos, Event::SCallbackInfo& info) {
     const auto& dc     = g_layoutManager->dragController();
     const auto  target = dc->target();
     const auto  w      = target ? target->window() : nullptr;
+
+    // maximized windows aren't resized from their edges, like on Windows
+    if (dc->mode() == MBIND_RESIZE && w && w->m_isFloating) {
+        if (effectiveZone(w) == ZONE_MAX) {
+            WSLOG("no resize of a maximized window");
+            CKeybindManager::changeMouseBindMode(MBIND_INVALID);
+            return;
+        }
+        if (auto* st = stateFor(w, true))
+            st->touched = true;
+        syncLook(w);
+    }
 
     if (dc->mode() != MBIND_MOVE || !w || !w->m_isFloating) {
         if (!g_dragWindow.expired()) {
@@ -315,40 +598,28 @@ static void onMouseMove(const Vector2D& pos) {
     }
 
     if (g_dragWindow.lock() != w) {
-        // A new drag started. Like Windows, dragging a large window (maximized,
-        // snapped, or just big) shrinks it to a quarter of the screen under the
-        // cursor and then keeps moving it.
-        g_dragWindow = w;
-        WSLOG("drag start '{}' at {} box {}", w->m_title, std::format("{:.0f},{:.0f}", pos.x, pos.y), boxStr(surfaceBox(w)));
-        auto*      st   = stateFor(w, false);
-        const auto mon0 = w->m_monitor.lock();
-        if (mon0) {
-            const CBox A       = mon0->logicalBoxMinusReserved();
-            const auto cur     = surfaceBox(w);
-            const bool snapped = st && st->zone != ZONE_NONE;
-            const bool big     = cur.w >= A.w * 0.6 || cur.h >= A.h * 0.6;
-            if (big || snapped) {
-                const Vector2D size   = {std::round(A.w / 2.0), std::round(A.h / 2.0)};
-                const auto     frac   = std::clamp((pos.x - cur.x) / std::max(cur.w, 1.0), 0.0, 1.0);
-                const Vector2D newPos = {pos.x - frac * size.x, pos.y - 17.0};
-                if (st && st->zone == ZONE_MAX)
-                    setMaximizedLook(w, false);
-                if (st) {
-                    st->zone = ZONE_NONE;
-                    notifyShell();
-                }
-                setSurfaceBox(w, {newPos, size});
-                g_layoutManager->beginDragTarget(target, MBIND_MOVE);
-            }
+        // Like Windows, a snapped / maximized / big window only comes loose
+        // once the cursor has really moved (a double-click on the title bar
+        // with a 1px jitter must not shrink it). Until then it stays put.
+        if (needsUnsnap(w) && std::hypot(pos.x - g_pressPos.x, pos.y - g_pressPos.y) < DRAG_THRESHOLD) {
+            info.cancelled = true;
+            return;
         }
+        g_dragWindow  = w;
+        g_barrierMon  = monitorAt(pos);
+        g_barrierPush = 0;
+        onDragStart(w, target, pos);
     }
+
+    if (edgeBarrier(pos, info))
+        return;
 
     const auto mon  = monitorAt(pos);
     const auto zone = mon ? zoneAt(pos, mon) : ZONE_NONE;
     if (zone != g_dragZone || mon != g_dragMonitor.lock()) {
         g_dragZone    = zone;
         g_dragMonitor = mon;
-        WSLOG("zone {} on {} at {:.0f},{:.0f}", (int)zone, mon ? mon->m_name : std::string("none"), pos.x, pos.y);
+        WSLOG("zone {} on {} at {:.0f},{:.0f}", zoneName(zone), mon ? mon->m_name : std::string("none"), pos.x, pos.y);
         setPreview(mon, zone);
     }
 }
@@ -358,7 +629,7 @@ static void finishDrag() {
     const auto w    = g_dragWindow.lock();
     const auto mon  = g_dragMonitor.lock();
     const auto zone = g_dragZone;
-    WSLOG("finish zone={} mode={}", (int)zone, (int)g_layoutManager->dragController()->mode());
+    WSLOG("finish zone={} mode={}", zoneName(zone), (int)g_layoutManager->dragController()->mode());
     endDrag();
 
     // Let the drag finish first, then snap.
@@ -371,19 +642,34 @@ static void finishDrag() {
         }
 
         const auto w = wr.lock();
-        if (zone != ZONE_NONE && w && validMapped(w) && mr.lock()) {
-            snap(w, mr.lock(), zone);
+        if (!w)
+            return;
+        auto* st = stateFor(w, false);
+        // like Windows: a window snapped by dragging comes back to where the
+        // drag picked it up (with the size it had while dragged)
+        std::optional<CBox> before;
+        if (st && st->dragOrigin) {
+            before = CBox{st->dragOrigin->pos(), surfaceBox(w).size()};
+            st->dragOrigin.reset();
+        }
+        if (zone != ZONE_NONE && validMapped(w) && mr.lock()) {
+            snap(w, mr.lock(), zone, before);
             requestSnapAssist(w, mr.lock(), zone);
         }
     });
 }
 
 static void onMouseButton(const IPointer::SButtonEvent& e) {
-    if (e.button != BTN_LEFT || e.state != WL_POINTER_BUTTON_STATE_RELEASED)
+    if (e.button != BTN_LEFT)
         return;
-    WSLOG("left release, dragging={}", !g_dragWindow.expired());
-    if (!g_dragWindow.expired())
+    if (e.state == WL_POINTER_BUTTON_STATE_PRESSED) {
+        g_pressPos = g_pInputManager->getMouseCoordsInternal();
+        return;
+    }
+    if (!g_dragWindow.expired()) {
+        WSLOG("left release while dragging");
         finishDrag();
+    }
 }
 
 static void onRenderStage(eRenderStage stage) {
@@ -403,32 +689,59 @@ static void onRenderStage(eRenderStage stage) {
 
 // ---- Lua API ----------------------------------------------------------------
 
-static PHLWINDOW activeFloating() {
-    const auto w = Desktop::focusState()->window();
-    return w && w->m_isFloating && validMapped(w) ? w : nullptr;
+static PHLWINDOW windowByAddress(const std::string& address) {
+    uintptr_t value = 0;
+    try {
+        value = std::stoull(address.starts_with("0x") ? address.substr(2) : address, nullptr, 16);
+    } catch (...) { return nullptr; }
+    for (const auto& w : Desktop::windowState()->windows()) {
+        if ((uintptr_t)w.get() == value)
+            return w;
+    }
+    return nullptr;
 }
 
-static PHLWINDOW windowByAddress(const std::string& address);
+// the window named by the Lua argument at `idx`, or the active one
+static PHLWINDOW windowArg(lua_State* L, int idx) {
+    if (lua_gettop(L) >= idx && lua_isstring(L, idx)) {
+        const std::string a = lua_tostring(L, idx);
+        if (!a.empty())
+            return windowByAddress(a);
+    }
+    return Desktop::focusState()->window();
+}
+
+static PHLWINDOW activeFloating() {
+    const auto w = Desktop::focusState()->window();
+    return w && w->m_isFloating && validMapped(w) && !isFullscreen(w) ? w : nullptr;
+}
 
 // toggle_maximize(address?): the given window, or the active one.
 static int luaToggleMaximize(lua_State* L) {
-    PHLWINDOW w;
-    if (lua_gettop(L) >= 1 && lua_isstring(L, 1)) {
-        try {
-            w = windowByAddress(lua_tostring(L, 1));
-        } catch (...) {}
-        if (w && (!w->m_isFloating || !validMapped(w)))
-            w = nullptr;
-    } else
-        w = activeFloating();
-    if (!w)
-        return 0;
-    const auto* st = stateFor(w, false);
-    if (st && st->zone == ZONE_MAX)
-        restore(w);
-    else
-        snap(w, w->m_monitor.lock(), ZONE_MAX);
+    toggleMaximize(windowArg(L, 1));
     return 0;
+}
+
+static int luaRestore(lua_State* L) {
+    const auto w = windowArg(L, 1);
+    if (w && validMapped(w))
+        restore(w);
+    return 0;
+}
+
+static int luaState(lua_State* L) {
+    const auto w = windowArg(L, 1);
+    if (w)
+        syncLook(w);
+    lua_pushstring(L, w ? zoneName(effectiveZone(w)) : "none");
+    return 1;
+}
+
+static int luaTouched(lua_State* L) {
+    const auto  w  = windowArg(L, 1);
+    const auto* st = w ? stateFor(w, false) : nullptr;
+    lua_pushboolean(L, st && st->touched);
+    return 1;
 }
 
 // deco_top(address): how tall the grabbable top decoration is above the
@@ -437,43 +750,48 @@ static int luaToggleMaximize(lua_State* L) {
 // window (Chromium/Brave, GTK/GNOME file managers, ...). The Lua config uses it
 // to keep each window's title bar on screen without needing a per-app list.
 static int luaDecoTop(lua_State* L) {
-    PHLWINDOW w;
-    if (lua_gettop(L) >= 1 && lua_isstring(L, 1)) {
-        try {
-            w = windowByAddress(lua_tostring(L, 1));
-        } catch (...) {}
-    }
-    if (!w) {
-        lua_pushnumber(L, 0);
-        return 1;
-    }
-    lua_pushnumber(L, w->getFullWindowReservedArea().topLeft.y);
+    const auto w = lua_gettop(L) >= 1 && lua_isstring(L, 1) ? windowByAddress(lua_tostring(L, 1)) : nullptr;
+    lua_pushnumber(L, w ? w->getFullWindowReservedArea().topLeft.y : 0);
     return 1;
 }
 
-static PHLMONITOR neighbourMonitor(PHLMONITOR mon, bool toLeft) {
-    PHLMONITOR best;
+// the next monitor to the left / right (wraps around, like Windows)
+static PHLMONITOR neighbourMonitor(PHLMONITOR mon, bool toLeft, bool wrap) {
+    PHLMONITOR best, far;
     for (auto& m : State::monitorState()->monitors()) {
         if (m == mon || !m->m_enabled)
             continue;
         const bool ok = toLeft ? m->m_position.x + m->m_size.x <= mon->m_position.x + 1 : m->m_position.x >= mon->m_position.x + mon->m_size.x - 1;
         if (ok && (!best || (toLeft ? m->m_position.x > best->m_position.x : m->m_position.x < best->m_position.x)))
             best = m;
+        // the one furthest the other way, for wrapping around
+        if (!far || (toLeft ? m->m_position.x > far->m_position.x : m->m_position.x < far->m_position.x))
+            far = m;
     }
-    return best;
+    return best ? best : (wrap ? far : nullptr);
 }
 
 static int luaKey(lua_State* L) {
     const std::string dir = luaL_checkstring(L, 1);
-    const auto        w   = activeFloating();
+    // Win+Down on a fullscreen window (a game) minimizes it, like Windows
+    if (const auto f = Desktop::focusState()->window(); f && validMapped(f) && isFullscreen(f)) {
+        if (dir == "down") {
+            lua_pushstring(L, "minimize");
+            return 1;
+        }
+        return 0;
+    }
+    const auto w = activeFloating();
     if (!w)
         return 0;
 
+    syncLook(w);
     const auto  mon  = w->m_monitor.lock();
-    const auto* st   = stateFor(w, false);
-    const eZone zone = st ? st->zone : ZONE_NONE;
+    const eZone zone = effectiveZone(w);
+    if (!mon)
+        return 0;
 
-    auto        go = [&](eZone z) {
+    auto go = [&](eZone z) {
         snap(w, mon, z);
         requestSnapAssist(w, mon, z);
     };
@@ -484,6 +802,8 @@ static int luaKey(lua_State* L) {
             case ZONE_RIGHT: go(ZONE_TOPRIGHT); break;
             case ZONE_BOTTOMLEFT: go(ZONE_LEFT); break;
             case ZONE_BOTTOMRIGHT: go(ZONE_RIGHT); break;
+            case ZONE_TOPLEFT:
+            case ZONE_TOPRIGHT:
             case ZONE_NONE: go(ZONE_MAX); break;
             default: break;
         }
@@ -500,17 +820,19 @@ static int luaKey(lua_State* L) {
         const bool  left = dir == "left";
         const eZone half = left ? ZONE_LEFT : ZONE_RIGHT, otherHalf = left ? ZONE_RIGHT : ZONE_LEFT;
         switch (zone) {
-            case ZONE_TOPLEFT: go(left ? ZONE_TOPLEFT : ZONE_TOPRIGHT); break;
+            case ZONE_TOPLEFT:
             case ZONE_TOPRIGHT: go(left ? ZONE_TOPLEFT : ZONE_TOPRIGHT); break;
-            case ZONE_BOTTOMLEFT: go(left ? ZONE_BOTTOMLEFT : ZONE_BOTTOMRIGHT); break;
+            case ZONE_BOTTOMLEFT:
             case ZONE_BOTTOMRIGHT: go(left ? ZONE_BOTTOMLEFT : ZONE_BOTTOMRIGHT); break;
             default:
                 if (zone == otherHalf)
                     restore(w);
                 else if (zone == half) {
-                    // already there: jump to the next monitor in that direction
-                    if (const auto next = neighbourMonitor(mon, left))
-                        snap(w, next, otherHalf), requestSnapAssist(w, next, otherHalf);
+                    // already there: on to the next monitor in that direction
+                    if (const auto next = neighbourMonitor(mon, left, false)) {
+                        snap(w, next, otherHalf);
+                        requestSnapAssist(w, next, otherHalf);
+                    }
                 } else
                     go(half);
         }
@@ -518,36 +840,75 @@ static int luaKey(lua_State* L) {
     return 0;
 }
 
-static PHLWINDOW windowByAddress(const std::string& address) {
-    const auto value = std::stoull(address.starts_with("0x") ? address.substr(2) : address, nullptr, 16);
-    for (const auto& w : Desktop::windowState()->windows()) {
-        if ((uintptr_t)w.get() == value)
-            return w;
+// move_monitor(dir): Win+Shift+Left/Right.
+static int luaMoveMonitor(lua_State* L) {
+    const std::string dir = luaL_checkstring(L, 1);
+    const auto        w   = activeFloating();
+    if (!w)
+        return 0;
+    const auto mon  = w->m_monitor.lock();
+    const auto next = mon ? neighbourMonitor(mon, dir == "left", true) : nullptr;
+    if (!next)
+        return 0;
+    const eZone zone = effectiveZone(w);
+    if (zone != ZONE_NONE) {
+        // same zone over there; the old size goes along for a later restore
+        auto*      st   = stateFor(w, true);
+        const CBox keep = translateBox(st->restore, monitorNamed(st->restoreMon), next);
+        snap(w, next, zone); // (still snapped, so snap() keeps the restore box)
+        st->restore    = keep;
+        st->restoreMon = next->m_name;
+    } else {
+        setSurfaceBox(w, fitInto(w, translateBox(surfaceBox(w), mon, next), next));
+        if (auto* st = stateFor(w, true))
+            st->touched = true;
     }
-    return nullptr;
+    WSLOG("move monitor {} -> {} zone {}", addrStr(w), next->m_name, zoneName(zone));
+    return 0;
 }
 
-// snap_window(address, zone, monitor?): used by the dock's Snap Assist.
+// snap_window(address, zone, monitor?): used by the dock's Snap Assist and
+// Snap Layouts.
 static int luaSnapWindow(lua_State* L) {
-    const std::string address = luaL_checkstring(L, 1);
-    const eZone       zone    = zoneFromName(luaL_checkstring(L, 2));
-    PHLWINDOW         w;
-    try {
-        w = windowByAddress(address);
-    } catch (...) { return 0; }
-    if (!w || !validMapped(w) || !w->m_isFloating || zone == ZONE_NONE)
+    const auto  w    = windowByAddress(luaL_checkstring(L, 1));
+    const eZone zone = zoneFromName(luaL_checkstring(L, 2));
+    if (!w || !validMapped(w) || zone == ZONE_NONE)
         return 0;
+    if (!w->m_isFloating)
+        (void)Config::Actions::floatWindow(Config::Actions::TOGGLE_ACTION_ENABLE, w);
 
     PHLMONITOR mon = w->m_monitor.lock();
     if (lua_gettop(L) >= 3 && lua_isstring(L, 3)) {
-        const std::string name = lua_tostring(L, 3);
-        for (auto& m : State::monitorState()->monitors()) {
-            if (m->m_name == name)
-                mon = m;
-        }
+        if (const auto m = monitorNamed(lua_tostring(L, 3)))
+            mon = m;
     }
     snap(w, mon, zone);
     return 0;
+}
+
+static bool isDialog(PHLWINDOW w);
+
+static int luaDialog(lua_State* L) {
+    const auto w = windowArg(L, 1);
+    lua_pushboolean(L, w && isDialog(w));
+    return 1;
+}
+
+static void storeMemory();
+
+// forget(class?): drop the saved place of one app, or of all apps
+static int luaForget(lua_State* L) {
+    if (lua_gettop(L) >= 1 && lua_isstring(L, 1))
+        g_memory.erase(lua_tostring(L, 1));
+    else
+        g_memory.clear();
+    storeMemory();
+    return 0;
+}
+
+static int luaRemembers(lua_State* L) {
+    lua_pushboolean(L, 1);
+    return 1;
 }
 
 // ---- client-side minimize / maximize requests ------------------------------
@@ -558,24 +919,39 @@ struct SToplevelWatch {
 };
 static std::vector<SToplevelWatch> g_watches;
 
-static void onClientStateRequest(PHLWINDOWREF ref, bool minimize, bool maximize) {
+static void onClientStateRequest(PHLWINDOWREF ref, bool minimize, std::optional<bool> maximize) {
     const auto w = ref.lock();
-    if (!w || !validMapped(w))
+    if (!w)
         return;
 
-    if (minimize) {
-        WSLOG("client minimize request '{}'", w->m_title);
-        dispatchLua(std::format(R"(hl.dsp.window.move({{ workspace = "special:minimized", follow = false, window = "address:0x{:x}" }}))", (uintptr_t)w.get()));
+    if (!validMapped(w)) {
+        // asked before it is on screen (an app reopening maximized): do it once it maps
+        if (maximize.value_or(false))
+            if (auto* st = stateFor(w, true))
+                st->pendingMax = true;
         return;
     }
 
-    // Our maximize isn't reported to the client, so it always asks to maximize:
-    // treat every request as a toggle. Route through benzo_maximize so a tiled
-    // window is floated first and the toggle is decided by the real size
-    // (CSD apps like Brave send this request from their own maximize button).
-    if (maximize) {
-        WSLOG("client maximize request '{}'", w->m_title);
-        dispatchLua(std::format("benzo_maximize(\"0x{:x}\")", (uintptr_t)w.get()));
+    if (minimize) {
+        WSLOG("client minimize request '{}'", w->m_title);
+        Config::Supplementary::executor()->spawn(std::format("hyprctl repl 'benzo_minimize(\"{}\")'", addrStr(w)));
+        return;
+    }
+
+    // Hyprland tells every app it is maximized (so they drop their shadows),
+    // so their own maximize button always asks to *un*maximize: that is a
+    // toggle. A real maximize request only maximizes.
+    if (maximize.has_value()) {
+        WSLOG("client {} request '{}'", *maximize ? "maximize" : "unmaximize", w->m_title);
+        // Leaving fullscreen (F11, a video), browsers ask to be maximized
+        // again, because Hyprland told them they were: keep what it was.
+        const auto* st = stateFor(w, false);
+        if (*maximize && (isFullscreen(w) || (st && std::chrono::steady_clock::now() - st->leftFullscreen < std::chrono::milliseconds(1500)))) {
+            WSLOG("  ignored: just left fullscreen");
+            return;
+        }
+        if (!*maximize || effectiveZone(w) != ZONE_MAX)
+            toggleMaximize(w);
     }
 }
 
@@ -593,9 +969,7 @@ static void advertiseMinimize(PHLWINDOW w) {
         return;
     wl_array caps;
     wl_array_init(&caps);
-    for (uint32_t c : {(uint32_t)XDG_TOPLEVEL_WM_CAPABILITIES_WINDOW_MENU,
-                       (uint32_t)XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE,
-                       (uint32_t)XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN,
+    for (uint32_t c : {(uint32_t)XDG_TOPLEVEL_WM_CAPABILITIES_WINDOW_MENU, (uint32_t)XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE, (uint32_t)XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN,
                        (uint32_t)XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE}) {
         if (uint32_t* p = (uint32_t*)wl_array_add(&caps, sizeof(uint32_t)))
             *p = c;
@@ -613,18 +987,166 @@ static void watchWindow(PHLWINDOW w) {
         if (x.window.lock() == w)
             return;
     }
-    PHLWINDOWREF ref = w;
+    PHLWINDOWREF             ref      = w;
     WP<CXDGToplevelResource> toplevel = w->m_xdgSurface->m_toplevel;
     g_watches.push_back({ref, toplevel->m_events.stateChanged.listen([ref, toplevel] {
                              const auto tl = toplevel.lock();
                              if (!tl)
                                  return;
                              // the request is only readable while the signal fires
-                             const bool minimize = tl->m_state.requestsMinimize.value_or(false);
-                             const bool maximize = tl->m_state.requestsMaximize.has_value();
-                             if (minimize || maximize)
+                             const bool                minimize = tl->m_state.requestsMinimize.value_or(false);
+                             const std::optional<bool> maximize = tl->m_state.requestsMaximize;
+                             if (minimize || maximize.has_value())
                                  g_pEventLoopManager->doLater([ref, minimize, maximize] { onClientStateRequest(ref, minimize, maximize); });
                          })});
+}
+
+// ---- window memory ----------------------------------------------------------
+//
+// Like Windows: every app opens where (and as big as) it was last closed, and
+// maximized again if it was closed maximized. Saved per app class on close,
+// applied before the window first shows (no jump after it appears). Dialogs,
+// X11 apps (they size themselves) and games are left alone.
+// File: $BENZO_WINDOW_MEMORY or ~/.local/state/benzo-dock/window-positions.tsv
+//   class <tab> monitor <tab> x <tab> y <tab> w <tab> h [<tab> max]
+// (x / y relative to the monitor)
+
+
+
+// the size rule windows-style.lua gives every new main window
+static const char* OPEN_SIZE_X = "monitor_w-80";
+
+static std::string memoryPath() {
+    if (const char* p = getenv("BENZO_WINDOW_MEMORY"))
+        return p;
+    return std::string(getenv("HOME") ? getenv("HOME") : "/tmp") + "/.local/state/benzo-dock/window-positions.tsv";
+}
+
+static void loadMemory() {
+    g_memory.clear();
+    std::ifstream f(memoryPath());
+    std::string   line;
+    while (std::getline(f, line)) {
+        std::vector<std::string> cols;
+        size_t                   start = 0;
+        for (size_t tab; (tab = line.find('\t', start)) != std::string::npos; start = tab + 1)
+            cols.push_back(line.substr(start, tab - start));
+        cols.push_back(line.substr(start));
+        if (cols.size() < 6 || cols[0].empty())
+            continue;
+        try {
+            g_memory[cols[0]] = {cols[1], std::stod(cols[2]), std::stod(cols[3]), std::stod(cols[4]), std::stod(cols[5]), cols.size() > 6 && cols[6] == "max"};
+        } catch (...) {}
+    }
+}
+
+static void storeMemory() {
+    const auto path = memoryPath();
+    std::error_code ec;
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
+    const auto tmp = path + ".tmp";
+    {
+        std::ofstream f(tmp, std::ios::trunc);
+        for (const auto& [cls, m] : g_memory)
+            f << std::format("{}\t{}\t{:.0f}\t{:.0f}\t{:.0f}\t{:.0f}{}\n", cls, m.mon, m.x, m.y, m.w, m.h, m.max ? "\tmax" : "");
+    }
+    std::filesystem::rename(tmp, path, ec);
+}
+
+static bool isGame(PHLWINDOW w) {
+    return w->m_class == "cs2" || w->m_class.starts_with("steam_app_") || w->m_class == "gamescope";
+}
+
+static bool isDialog(PHLWINDOW w) {
+    return w->parent() != nullptr || w->isModal();
+}
+
+static bool remembers(PHLWINDOW w) {
+    return w && !w->m_isX11 && !w->m_class.empty() && !isDialog(w) && !isGame(w);
+}
+
+static void rememberWindow(PHLWINDOW w) {
+    if (!remembers(w) || !w->m_isFloating || isFullscreen(w) || !w->m_workspace || w->m_workspace->m_isSpecialWorkspace)
+        return; // (a minimized window is only a small rectangle now: keep what was saved)
+    const auto mon = w->m_monitor.lock();
+    if (!mon)
+        return;
+    const eZone zone = effectiveZone(w);
+    const auto* st   = stateFor(w, false);
+    CBox        box  = surfaceBox(w);
+    auto        from = mon;
+    if (zone != ZONE_NONE && st) {
+        // snapped / maximized: its normal size is what comes back
+        box = st->restore;
+        if (const auto m = monitorNamed(st->restoreMon))
+            from = m;
+    }
+    if (box.w < 120 || box.h < 80)
+        return;
+    g_memory[w->m_class] = {from->m_name, box.x - from->m_position.x, box.y - from->m_position.y, box.w, box.h, zone == ZONE_MAX};
+    storeMemory();
+    WSLOG("remember {} {} {}{}", w->m_class, from->m_name, boxStr(box), zone == ZONE_MAX ? " max" : "");
+}
+
+// before the window maps: open it at its saved place (window rules decided
+// the monitor already; the saved spot is used relative to that monitor)
+static void applyMemory(PHLWINDOW w) {
+    if (!remembers(w))
+        return;
+    const auto it  = g_memory.find(w->m_class);
+    const auto mon = w->m_monitor.lock();
+    if (it == g_memory.end() || !mon)
+        return;
+    const auto& m = it->second;
+    const CBox  A = mon->logicalBoxMinusReserved();
+    CBox        box{mon->m_position.x + m.x, mon->m_position.y + m.y, std::min(m.w, A.w), std::min(m.h, A.h)};
+    // still on this screen (windows-style.lua then fits the title bar exactly)
+    box.x = std::clamp(box.x, A.x - box.w + 160, A.x + A.w - 160);
+    box.y = std::clamp(box.y, A.y, A.y + A.h - 80);
+    // another window of the app already there: cascade like Windows
+    for (bool moved = true; moved;) {
+        moved = false;
+        for (const auto& o : Desktop::windowState()->windows()) {
+            if (o == w || !validMapped(o) || o->m_class != w->m_class)
+                continue;
+            const auto ob = surfaceBox(o);
+            if (std::abs(ob.x - box.x) <= 12 && std::abs(ob.y - box.y) <= 12) {
+                box.x = std::min(box.x + 30, A.x + A.w - 160);
+                box.y = std::min(box.y + 30, A.y + A.h - 80);
+                moved = box.x < A.x + A.w - 160 && box.y < A.y + A.h - 80;
+                break;
+            }
+        }
+    }
+    auto& rules = w->m_ruleApplicator->static_;
+    rules.size     = Math::SExpressionVec2{std::format("{:.0f}", box.w), std::format("{:.0f}", box.h)};
+    rules.position = Math::SExpressionVec2{std::format("{:.0f}", box.x - mon->m_position.x), std::format("{:.0f}", box.y - mon->m_position.y)};
+    rules.center.reset();
+    if (m.max)
+        if (auto* st = stateFor(w, true))
+            st->pendingMax = true;
+    WSLOG("open {} at saved {}{}", w->m_class, boxStr(box), m.max ? " max" : "");
+}
+
+// before the window maps
+static void onWindowOpenEarly(PHLWINDOW w) {
+    watchWindow(w);
+    // dialogs keep their own size (the "open big" rule is for main windows)
+    auto& size = w->m_ruleApplicator->static_.size;
+    if (isDialog(w) && size && size->x == OPEN_SIZE_X)
+        size.reset();
+    applyMemory(w);
+}
+
+static void onWindowOpen(PHLWINDOW w) {
+    auto* st = stateFor(w, false);
+    if (!st || !st->pendingMax)
+        return;
+    st->pendingMax = false;
+    g_pEventLoopManager->doLater([ref = PHLWINDOWREF{w}] {
+        if (const auto w = ref.lock(); w && validMapped(w) && effectiveZone(w) != ZONE_MAX)
+            toggleMaximize(w);
+    });
 }
 
 APICALL EXPORT std::string PLUGIN_API_VERSION() {
@@ -639,19 +1161,34 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         throw std::runtime_error("[winsnap] Version mismatch");
     }
 
-    g_listeners.push_back(Event::bus()->m_events.window.openEarly.listen([](PHLWINDOW w) { watchWindow(w); }));
+    loadMemory();
+    g_listeners.push_back(Event::bus()->m_events.window.openEarly.listen([](PHLWINDOW w) { onWindowOpenEarly(w); }));
+    g_listeners.push_back(Event::bus()->m_events.window.close.listen([](PHLWINDOW w) { rememberWindow(w); }));
+    g_listeners.push_back(Event::bus()->m_events.window.fullscreen.listen([](PHLWINDOW w) {
+        if (w && !isFullscreen(w))
+            if (auto* st = stateFor(w, true))
+                st->leftFullscreen = std::chrono::steady_clock::now();
+    }));
+    g_listeners.push_back(Event::bus()->m_events.window.open.listen([](PHLWINDOW w) { onWindowOpen(w); }));
     for (const auto& w : Desktop::windowState()->windows())
         watchWindow(w);
-    g_listeners.push_back(Event::bus()->m_events.input.mouse.move.listen([](const Vector2D& pos, Event::SCallbackInfo&) { onMouseMove(pos); }));
+    g_listeners.push_back(Event::bus()->m_events.input.mouse.move.listen([](const Vector2D& pos, Event::SCallbackInfo& info) { onMouseMove(pos, info); }));
     g_listeners.push_back(Event::bus()->m_events.input.mouse.button.listen([](const IPointer::SButtonEvent& e, Event::SCallbackInfo&) { onMouseButton(e); }));
     g_listeners.push_back(Event::bus()->m_events.render.stage.listen([](eRenderStage s) { onRenderStage(s); }));
 
     HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "toggle_maximize", ::luaToggleMaximize);
+    HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "restore", ::luaRestore);
     HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "key", ::luaKey);
+    HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "move_monitor", ::luaMoveMonitor);
     HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "snap_window", ::luaSnapWindow);
+    HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "state", ::luaState);
+    HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "touched", ::luaTouched);
     HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "deco_top", ::luaDecoTop);
+    HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "dialog", ::luaDialog);
+    HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "remembers", ::luaRemembers);
+    HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "forget", ::luaForget);
 
-    return {"winsnap", "Windows-style window snapping", "benzo", "1.0"};
+    return {"winsnap", "Windows-style window snapping", "benzo", "2.0"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {

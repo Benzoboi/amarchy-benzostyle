@@ -489,10 +489,17 @@ Item {
     if (!req) return
     var mon = root.monitorNamed(req.monitor)
     var target = "\"" + root.windowSelector(toplevel) + "\""
+    var address = root.normAddress(toplevel.address)
+    // a minimized window first gets its real size back (minimize-anim.lua),
+    // so un-snapping it later restores that size, not the dock rectangle
+    if (root.isMinimized(toplevel)) {
+      Util.execDetached(root.luaCall("benzo_snap_to(\"" + address + "\", \"" + req.zone + "\", \"" + req.monitor + "\")"))
+      return
+    }
     var cmds = []
     if (mon && mon.activeWorkspace && toplevel.workspace && toplevel.workspace.id !== mon.activeWorkspace.id)
       cmds.push(root.hyprctl("hl.dsp.window.move({ workspace = \"" + mon.activeWorkspace.id + "\", window = " + target + " })"))
-    cmds.push("hyprctl repl " + Util.shellQuote("hl.plugin.winsnap.snap_window(\"" + root.normAddress(toplevel.address) + "\", \"" + req.zone + "\", \"" + req.monitor + "\")"))
+    cmds.push("hyprctl repl " + Util.shellQuote("hl.plugin.winsnap.snap_window(\"" + address + "\", \"" + req.zone + "\", \"" + req.monitor + "\")"))
     cmds.push(root.hyprctl("hl.dsp.focus({ window = " + target + " })"))
     Util.execDetached(cmds.join(" && "))
   }

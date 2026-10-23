@@ -53,10 +53,21 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
   minimalizált ablak visszajön)
 - `titlebars.lua`: Windows-os címsor (– □ ×) animált hoverrel, a színek a
   témából jönnek; a □ fölött megállva Snap elrendezések
-- `winsnap.lua` + `~/.local/src/winsnap/`: a winsnap plugin. Ablak a szélre
-  húzva fél képernyőre, sarokba húzva negyedre, felülre húzva teljes méretre
-  ugrik, előnézettel; Super+nyilak; Snap Assist; a teljes méret eltakar
-  mindent, szögletes sarokkal; az appok saját – és □ gombja is ezt használja
+- `winsnap.lua` + `~/.local/src/winsnap/`: a winsnap plugin (2.0). Ablak a
+  szélre húzva fél képernyőre, sarokba húzva negyedre, felülre húzva teljes
+  méretre ugrik, előnézettel; két monitor közös szélén is (ott a kurzor
+  megáll egy kicsit, tovább tolva átmegy). Super+nyilak, Super+Shift+Bal/Jobb
+  (másik monitorra, megtartja a teljes méretet / félképernyőt); Snap Assist.
+  A teljes méret eltakar mindent, szögletes sarokkal, és a széleinél nem
+  méretezhető. Elhúzva a snappelt ablak visszakapja a régi méretét, a nagy
+  ablak negyed méretű lesz; csak 5 px elmozdulás után indul a húzás (a dupla
+  kattintás remegéssel sem húzás). Az appok saját – és □ gombja is ezt
+  használja; teljes képernyőből (F11, videó) kilépve megmarad az előző állapot.
+  Ablakmemória: minden app ott és akkora méretben nyílik, ahol bezárták
+  (maximalizálva, ha úgy zárták), már megjelenéskor, ugrás nélkül; a
+  párbeszédablakok a saját méretükön nyílnak.
+  A plugin mindig a valódi méretből tudja, hogy egy ablak snappelt-e, így az
+  állapota sosem avul el.
 - `alttab.lua`: Alt+Tab a legutóbb használt ablakok élő előnézetével
 - `windows-keys.lua`: Win+Tab feladatnézet, Win+N értesítések + naptár, Win (önmagában) Start menü, Win+V vágólap, Win+Shift+S
   képkivágás, Win+E fájlkezelő, Ctrl+Shift+Esc feladatkezelő
@@ -142,6 +153,16 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
   után lépnek életbe.
 
 ## Tesztek
+
+- `tests/wm/wm-e2e.sh`: az ablakkezelés teljes tesztje (121 ellenőrzés:
+  megnyitás, fókusz, húzás, snap, gombok, Super+nyilak, monitorváltás,
+  letálcázás, Alt+Tab, ablakmemória, párbeszédablakok, saját címsoros appok,
+  Chromium, X11). Egy külön, beágyazott Hyprlandben fut két 1920x1080-as
+  monitorral; a valódi asztalt és a dockot nem érinti, közben lehet dolgozni.
+  `tests/wm/wm-e2e.sh snap max` csak a nevükben ezt tartalmazó teszteket
+  futtatja. A frissen fordított pluginokat teszteli (`WMTEST_INSTALLED=1`: a
+  telepítetteket); a `tests/wm/stage/hypr/` mappába tett Lua fájlok élesítés
+  előtt kipróbálhatók (ezek felülírják a `~/.config/hypr/` megfelelőit).
 
 - `node tests/widgetgrid.test.js`: a widget-elrendezés szabályai (17 teszt)
 - `tests/widgets-e2e.sh`: valódi egérrel (virtuális pointer, `tests/vptr`)
