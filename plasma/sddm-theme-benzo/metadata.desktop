@@ -1,0 +1,7 @@
+[SddmGreeterTheme]
+Name=Benzo
+Description=The Omarchy login screen with an Omarchy / KDE Plasma session switch
+Author=benzo
+Type=sddm-theme
+Version=1.0
+QtVersion=6

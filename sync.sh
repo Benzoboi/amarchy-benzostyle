@@ -40,6 +40,12 @@ files=(
   .config/user-dirs.dirs
   .config/xdg-terminals.list               # Ghostty is the default terminal
   .config/systemd/user/material-you-watch.service
+  # second desktop (KDE Plasma, see plasma/): keep secrets in the GNOME keyring,
+  # no file indexers, Omarchy's sleep lock only in Hyprland
+  .config/kwalletrc
+  .config/baloofilerc
+  .config/autostart/localsearch-3.desktop
+  .config/systemd/user/omarchy-sleep-lock.service.d/benzo-hyprland-only.conf
   # scripts
   .local/bin/material-you
   .local/bin/material-you-watch

@@ -147,6 +147,29 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
 - `~/.local/state/benzo-dock/folder-colors.json`: a mappák színei
 - `home/Asztal/*.desktop`: az asztali parancsikonok
 
+### Második asztal: KDE Plasma (`plasma/`)
+A Plasma az Omarchy mellett, második munkamenetként fut. Bootoláskor mindig
+az Omarchy indul (az automatikus bejelentkezés marad). Kijelentkezés után a
+bejelentkező képernyőn, a jelszómező alatt lehet választani a ▴ ▾ nyilakkal
+vagy kattintással: **Omarchy** vagy **KDE Plasma**.
+- `plasma/prepare-user.sh`: sudo nélkül fut, és az Omarchyban semmit nem
+  változtat. A KWallet ki van kapcsolva, így a jelszavak a GNOME kulcstartóban
+  maradnak (Samba, Brave). Plasmában nincs fájlindexelő (Baloo, localsearch).
+  Az Omarchy alvás előtti zárolása csak Hyprlandben fut.
+- `plasma/install-plasma.sh` (`sudo bash …`):
+  - először snapper pillanatképet készít, ez a Limine menüből bootolható;
+  - utána feltelepít egy karcsú Plasmát;
+  - végül berakja a `benzo` bejelentkező témát
+    (`/usr/share/sddm/themes/benzo`, `/etc/sddm.conf.d/zz-benzo-theme.conf`).
+- `plasma/remove-plasma.sh`: mindent visszaállít.
+- `plasma/sddm-theme-benzo/`: az Omarchy bejelentkező témája, kiegészítve a
+  munkamenet-választóval.
+- A `kde-gtk-config` szándékosan nincs feltelepítve, így a Plasma nem írja
+  át a GTK beállításokat.
+- Az első Plasma-bejelentkezés előtti `~/.config` mentés a
+  `~/.local/state/benzo/pre-plasma-config.tar.gz` fájlban van, a fájllista a
+  `pre-plasma-manifest.txt` fájlban.
+
 ## Fontos tudnivalók
 - A Hyprland pluginokat működés közben **nem szabad újratölteni** (`hyprctl
   plugin unload/load`), mert összeomolhat tőle a Hyprland. Új verzió
