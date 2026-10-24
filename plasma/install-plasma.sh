@@ -13,6 +13,15 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 
 PKGS=(plasma-desktop plasma-nm plasma-pa powerdevil bluedevil kscreen xdg-desktop-portal-kde breeze)
 
+# Arch only installs new packages on an up-to-date system: with an old package
+# list the mirror answers 404 (and pacman -Sy alone would be a partial upgrade).
+url=$(pacman -Sp plasma-desktop 2>/dev/null | tail -1)
+if [ -n "$url" ] && ! curl -fsIL --max-time 15 "$url" >/dev/null; then
+  echo "A rendszer nincs frissítve (a tükörszerveren már újabb csomagok vannak)." >&2
+  echo "Előbb: omarchy update, újraindítás, aztán futtasd újra ezt a szkriptet." >&2
+  exit 1
+fi
+
 echo "== 1/3 snapshot"
 if command -v snapper >/dev/null; then
   snapper -c root create -t single -c number -d "Plasma telepítés előtt" && echo "snapshot kész"
