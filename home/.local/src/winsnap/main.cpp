@@ -14,6 +14,8 @@
 //    is dragged (an edge barrier like KDE's), so that edge snaps too; push on
 //    to cross over.
 //  - Maximized windows can't be resized from their edges (like Windows).
+//  - The invisible resize border around a window only works over the empty
+//    desktop: over another window the cursor belongs to that window.
 //
 // The snap state of a window is only trusted while the window still sits
 // exactly where winsnap put it: once anything else moves or resizes it (the
@@ -49,6 +51,9 @@
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/view/Window.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
+#include <hyprland/src/desktop/state/ViewState.hpp>
+#include <hyprland/src/desktop/state/ViewHitTester.hpp>
+#include <hyprland/src/config/ConfigValue.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
@@ -695,6 +700,48 @@ static void onMouseButton(const IPointer::SButtonEvent& e) {
     }
 }
 
+// ---- invisible resize border --------------------------------------------------
+// Hyprland grows every window's hit box by general:extend_border_grab_area on
+// all sides, for hover and clicks alike. So the top window swallowed the
+// cursor up to 15px beyond its edge: over the window under it (clicks
+// landing in the wrong window, or starting a resize), and a maximized window
+// even on the next monitor. The value is set for each cursor position (Hyprland
+// reads it on every hit test), from what's really visible there:
+//  - over nothing but the desktop: the full grab area (resize like on Windows)
+//  - over another window: only the visible 1px border
+//  - maximized / fullscreen windows: nothing (they aren't resized anyway)
+static Config::INTEGER g_grabArea    = -1; // the configured value
+static Config::INTEGER g_grabWritten = -1; // what winsnap wrote last
+
+static void updateGrabArea(const Vector2D& pos) {
+    static auto PGRAB   = CConfigValue<Config::INTEGER>("general:extend_border_grab_area");
+    static auto PBORDER = CConfigValue<Config::INTEGER>("general:border_size");
+    auto* const value   = PGRAB.ptr();
+    // a config (re)load wrote its own value: that's the one to use
+    if (*value != g_grabWritten)
+        g_grabArea = *value;
+    // the hit box during a drag or resize doesn't matter, keep it stable
+    if (g_layoutManager->dragController()->mode() != MBIND_INVALID)
+        return;
+
+    constexpr auto PROPS = Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS | Desktop::View::ALLOW_FLOATING;
+    const auto     hitWith = [&](Config::INTEGER grab) {
+        *value = grab;
+        return Desktop::viewState()->hitTest().windowAt(pos, PROPS);
+    };
+    const auto grabber = hitWith(g_grabArea);
+    const auto visible = hitWith(-*PBORDER); // no grab area at all
+
+    Config::INTEGER grab = g_grabArea;
+    if (grabber && grabber != visible) {
+        if (isFullscreen(grabber) || effectiveZone(grabber) == ZONE_MAX)
+            grab = -*PBORDER;
+        else if (visible)
+            grab = 0;
+    }
+    *value = g_grabWritten = grab;
+}
+
 static void onRenderStage(eRenderStage stage) {
     if (stage != RENDER_PRE_WINDOWS || g_previewBox.empty())
         return;
@@ -1195,8 +1242,15 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_listeners.push_back(Event::bus()->m_events.window.open.listen([](PHLWINDOW w) { onWindowOpen(w); }));
     for (const auto& w : Desktop::windowState()->windows())
         watchWindow(w);
-    g_listeners.push_back(Event::bus()->m_events.input.mouse.move.listen([](const Vector2D& pos, Event::SCallbackInfo& info) { onMouseMove(pos, info); }));
-    g_listeners.push_back(Event::bus()->m_events.input.mouse.button.listen([](const IPointer::SButtonEvent& e, Event::SCallbackInfo&) { onMouseButton(e); }));
+    g_listeners.push_back(Event::bus()->m_events.input.mouse.move.listen([](const Vector2D& pos, Event::SCallbackInfo& info) {
+        updateGrabArea(pos);
+        onMouseMove(pos, info);
+    }));
+    g_listeners.push_back(Event::bus()->m_events.input.mouse.button.listen([](const IPointer::SButtonEvent& e, Event::SCallbackInfo&) {
+        // the windows may have changed since the last move (one was raised)
+        updateGrabArea(g_pInputManager->getMouseCoordsInternal());
+        onMouseButton(e);
+    }));
     g_listeners.push_back(Event::bus()->m_events.render.stage.listen([](eRenderStage s) { onRenderStage(s); }));
 
     HyprlandAPI::addLuaFunction(PHANDLE, "winsnap", "toggle_maximize", ::luaToggleMaximize);
@@ -1216,6 +1270,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
 APICALL EXPORT void PLUGIN_EXIT() {
     g_listeners.clear();
+    if (g_grabArea >= 0)
+        *CConfigValue<Config::INTEGER>("general:extend_border_grab_area").ptr() = g_grabArea;
     g_watches.clear();
     endDrag();
     g_states.clear();

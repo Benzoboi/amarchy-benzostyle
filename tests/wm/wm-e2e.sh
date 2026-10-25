@@ -390,6 +390,30 @@ if T resize-edge; then
   check "és már nem számít snappeltnek" none "$(zone re1)"
 fi
 
+if T invisible-border; then
+  # the invisible resize border of the top window must not swallow the
+  # cursor over the window under it, only over the empty desktop
+  spawn ib1; place ib1 200 200 800 700
+  spawn ib2; place ib2 700 300 500 400
+  click 692 500
+  check "ablak mellé kattintva az alatta lévő kapja" ib1 "$(active)"
+  checkgeom "a felső ablak nem méreteződött át" "700 300 500 400" "$(geom ib2)"
+  click 900 500 # ib2 on top again
+  drag 692 500 600 500
+  checkgeom "a takart ablakon húzva sem méreteződik át" "700 300 500 400" "$(geom ib2)"
+  click 900 500
+  drag 1208 500 1308 500
+  checkgeom "üres asztal fölött a láthatatlan szegély működik" "700 300 600 400" "$(geom ib2)" 6
+  # a maximized window's border must not reach onto the other monitor
+  key -M logo -k Up -m logo; sleep 0.6
+  click 2800 500
+  spawn ib3; place ib3 1921 200 800 600
+  click 900 500 # the maximized ib2 on top
+  check "maximalizált ablak fókuszban" ib2 "$(active)"
+  click 1928 500
+  check "a 2. monitor szélén a 2. monitor ablaka kapja a kattintást" ib3 "$(active)"
+fi
+
 if T x11-snap; then
   (DISPLAY=:1 WAYLAND_DISPLAY= setsid glxgears >/dev/null 2>&1 &)
   gx() { N clients -j | jq -r '[.[] | select(.title == "glxgears")][0] | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"'; }

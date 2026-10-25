@@ -7,6 +7,10 @@
     "c": 1,
     "r": 3
   },
+  "Qaurds": {
+    "c": 5,
+    "r": 5
+  },
   "client-testing-tool": {
     "c": 5,
     "r": 3
