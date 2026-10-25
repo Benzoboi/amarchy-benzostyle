@@ -1270,8 +1270,44 @@ Item {
     // a binding loop (visible -> screen -> visible)
     property var shellScreen: null
     readonly property bool coveredByMaximized: root.corner && (Hyprland.toplevels.values, root.maximizedOn(barWindow.shellScreen))
+    // benzo: over a maximized window the corner pill hides; the mouse at the
+    // bottom edge in the bottom-right corner (the right 300 px, the same
+    // cornerZone as benzo.dock) brings it out on its own, and it stays out
+    // while the mouse is on it. The surface stays mapped (only the input
+    // region and the pill's opacity change).
+    property bool cornerRevealed: false
+    readonly property bool cornerHidden: coveredByMaximized && !cornerRevealed
 
-    visible: !remapGuard.remapping && !coveredByMaximized
+    onCoveredByMaximizedChanged: if (!coveredByMaximized) cornerRevealed = false
+
+    HoverHandler {
+      id: cornerHover
+      enabled: root.corner
+      onHoveredChanged: {
+        if (hovered) {
+          cornerHideTimer.stop()
+          barWindow.cornerRevealed = true
+        } else {
+          cornerHideTimer.restart()
+        }
+      }
+    }
+
+    Timer {
+      id: cornerHideTimer
+      interval: 450 // benzo.dock's hideDelay
+      onTriggered: barWindow.cornerRevealed = cornerHover.hovered
+    }
+
+    Item {
+      id: cornerEdgeTrigger
+      anchors.bottom: parent.bottom
+      anchors.right: parent.right
+      width: 300
+      height: 3
+    }
+
+    visible: !remapGuard.remapping
     // corner mode: the dock reserves the bottom strip, the pill sits inside it
     exclusionMode: root.barHidden || root.corner ? ExclusionMode.Ignore : ExclusionMode.Auto
 
@@ -1299,11 +1335,16 @@ Item {
     color: root.transparent || root.corner ? "transparent" : root.background
 
     property Item cornerPill: null
-    mask: root.corner && barWindow.cornerPill ? cornerRegion : null
+    mask: root.corner && barWindow.cornerPill ? (barWindow.cornerHidden ? cornerEdgeRegion : cornerRegion) : null
 
     Region {
       id: cornerRegion
       item: barWindow.cornerPill
+    }
+
+    Region {
+      id: cornerEdgeRegion
+      item: cornerEdgeTrigger
     }
     surfaceFormat.opaque: false
     WlrLayershell.namespace: "omarchy-bar"
@@ -1428,6 +1469,11 @@ Item {
           color: root.transparent ? "transparent" : Qt.rgba(Color.background.r, Color.background.g, Color.background.b, 0.92)
           border.width: 1
           border.color: Qt.rgba(Color.foreground.r, Color.foreground.g, Color.foreground.b, 0.12)
+
+          opacity: barWindow.cornerHidden ? 0 : 1
+          Behavior on opacity {
+            NumberAnimation { duration: 120 }
+          }
 
           Component.onCompleted: barWindow.cornerPill = pill
           Component.onDestruction: if (barWindow.cornerPill === pill) barWindow.cornerPill = null

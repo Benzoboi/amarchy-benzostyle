@@ -190,6 +190,11 @@ Item {
   readonly property int bottomGap: 6
   readonly property int headroom: 44
   readonly property int hideDelay: 450
+  // Over a maximized window the bottom edge is split in three, each part
+  // brings out only its own bar: the left cornerZone px the power tray
+  // (PowerBar.qml), the right cornerZone px the corner bar (benzo.bar, which
+  // uses the same 300), the middle the dock.
+  readonly property int cornerZone: 300
   readonly property int startWidth: 660   // the dock grown into the start menu
   readonly property int startHeight: 560  // extra height above the icon row
 
@@ -702,12 +707,13 @@ Item {
         onHoveredChanged: dock.updateRevealed()
       }
 
-      // Thin strip along the bottom edge that reveals the hidden dock.
+      // Thin strip along the bottom edge that reveals the hidden dock (the
+      // middle part: the corners belong to the power tray and the corner bar).
       Item {
         id: edgeTrigger
         anchors.bottom: parent.bottom
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.max(hitArea.width, parent.width - root.cornerZone * 2)
         height: 3
       }
 

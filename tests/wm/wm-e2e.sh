@@ -115,12 +115,28 @@ fi
 
 if T drag-big-shrinks; then
   spawn e1 # opens big (1840x920)
+  g0=($(geom e1))
   read x y <<<"$(barxy e1 900)"
   drag $x $y $((x + 100)) $((y + 300))
   g=($(geom e1))
-  check "nagy ablak megfogva negyed méretű lesz (szélesség)" 1 "$(near ${g[2]} 958 6 && echo 1 || echo 0)"
-  check "nagy ablak megfogva negyed méretű lesz (magasság)" 1 "$(near ${g[3]} 504 40 && echo 1 || echo 0)"
+  # half its area, the same shape: 1/sqrt(2) of the width and of the height
+  check "nagy ablak megfogva a felére zsugorodik (szélesség)" 1 "$(near ${g[2]} $((g0[2] * 7071 / 10000)) 4 && echo 1 || echo 0)"
+  check "nagy ablak megfogva a felére zsugorodik (magasság)" 1 "$(near ${g[3]} $((g0[3] * 7071 / 10000)) 4 && echo 1 || echo 0)"
   check "az egér a címsoron marad" 1 "$([ $((x + 100)) -ge ${g[0]} ] && [ $((x + 100)) -le $((g[0] + g[2])) ] && echo 1 || echo 0)"
+  read x y <<<"$(barxy e1 200)"
+  drag $x $y $((x + 150)) $((y + 100))
+  g1=($(geom e1))
+  check "újra megfogva már nem zsugorodik tovább" "${g[2]} ${g[3]}" "${g1[2]} ${g1[3]}"
+  # a big window, maximized, then pulled down: half the screen (by area)
+  spawn e2
+  click $(btn e2 max) 0.8
+  m=($(geom e2))
+  read x y <<<"$(barxy e2 600)"
+  drag $x $y $((x + 50)) $((y + 300))
+  g=($(geom e2))
+  check "maximalizált nagy ablak lehúzva -> a képernyő fele (szélesség)" 1 "$(near ${g[2]} $((m[2] * 7071 / 10000)) 4 && echo 1 || echo 0)"
+  check "maximalizált nagy ablak lehúzva -> a képernyő fele (magasság)" 1 "$(near ${g[3]} $((m[3] * 7071 / 10000)) 4 && echo 1 || echo 0)"
+  check "és nem maximalizált" none "$(zone e2)"
 fi
 
 if T snap-drag-halves; then
@@ -498,14 +514,15 @@ if T browser; then
   checkgeom "fülsávval bal szélre -> bal fele" "1 1 958 1078" "$(geom chromium)"
   drag 700 14 900 400
   g=($(geom chromium)); g0a=($g0)
-  # (its old size was big: big windows come loose as a quarter, as asked)
-  check "lehúzva -> negyed méret" "958 538" "${g[2]} ${g[3]}"
+  # (its old size was big: big windows come loose at half their area, as asked)
+  check "lehúzva -> a régi méret fele (szélesség)" 1 "$(near ${g[2]} $((g0a[2] * 7071 / 10000)) 3 && echo 1 || echo 0)"
+  check "lehúzva -> a régi méret fele (magasság)" 1 "$(near ${g[3]} $((g0a[3] * 7071 / 10000)) 3 && echo 1 || echo 0)"
   a=$(addr chromium)
   key -k F11; sleep 1.2
   check "F11 -> teljes képernyő" 1 "$([ "$(field chromium .fullscreen)" != 0 ] && echo 1 || echo 0)"
   key -k F11; sleep 1.2
   check "F11 újra -> vissza" 0 "$(field chromium .fullscreen)"
-  check "teljes képernyő után a korábbi méret (nem maximalizált)" "958 538" "$(geom chromium | cut -d' ' -f3-)"
+  check "teljes képernyő után a korábbi méret (nem maximalizált)" "${g[2]} ${g[3]}" "$(geom chromium | cut -d' ' -f3-)"
   V click 1663 14; sleep 0.2
   key -M logo -k Up -m logo; sleep 0.8
   key -k F11; sleep 1.2; key -k F11; sleep 1.5

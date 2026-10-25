@@ -60,7 +60,9 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
   (másik monitorra, megtartja a teljes méretet / félképernyőt); Snap Assist.
   A teljes méret eltakar mindent, szögletes sarokkal, és a széleinél nem
   méretezhető. Elhúzva a snappelt ablak visszakapja a régi méretét, a nagy
-  ablak negyed méretű lesz; csak 5 px elmozdulás után indul a húzás (a dupla
+  (a képernyő 3/4-énél szélesebb vagy magasabb) ablak a területe felére
+  zsugorodik (szélesség és magasság × 0,71; a teljes méretű így a képernyő
+  fele lesz), és utána már nem zsugorodik tovább; csak 5 px elmozdulás után indul a húzás (a dupla
   kattintás remegéssel sem húzás). Az appok saját – és □ gombja is ezt
   használja; teljes képernyőből (F11, videó) kilépve megmarad az előző állapot.
   Ablakmemória: minden app ott és akkora méretben nyílik, ahol bezárták
@@ -92,7 +94,10 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
     mehetnek a kijelző aljáig (a tálca fölöttük látszik), rögzített appokkal (fájlok és mappák is),
     átrendezés húzással, jobb klikkes menü (Új ablak, Rögzítés, Parancsikon az
     asztalra, Bezárás), ablak-előnézet hoverre, fájlok rádobása az ikonokra;
-    csak teljes méretű ablaknál bújik el
+    csak teljes méretű ablaknál bújik el; ilyenkor az egeret a képernyő
+    aljához víve a tálca, a bal alsó gombsor és a jobb alsó sáv együtt jön
+    elő (`Peek.js` köti össze a `benzo.bar`-ral), és amíg az egér valamelyiken
+    van, kint maradnak
   - `Desktop.qml`: asztali ikonok a `~/Asztal` mappából, dupla kattintás,
     húzás (a tálcára húzva rögzít), kijelölés kerettel, tömeges műveletek a
     kijelölésen, Delete, F2, Enter, Ctrl+A/C/V, jobb klikkes menük (Új mappa,

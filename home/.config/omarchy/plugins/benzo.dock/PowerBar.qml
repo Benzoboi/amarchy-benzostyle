@@ -31,15 +31,51 @@ Item {
       // which button waits for its confirming second click (-1: none)
       property int armed: -1
 
+      // Hidden while a maximized window covers the screen; then the mouse at
+      // the bottom edge in the bottom-left corner brings it out, on its own
+      // (the dock and the corner bar have their own parts of the edge), and
+      // it stays out while the mouse is on it.
+      readonly property bool covered: power.dock.maximizedOn(modelData)
+      property bool revealed: false
+      readonly property bool shown: !covered || revealed
+
+      onCoveredChanged: if (!covered) revealed = false
+
+      HoverHandler {
+        id: hover
+        onHoveredChanged: {
+          if (hovered) {
+            hideTimer.stop()
+            win.revealed = true
+          } else {
+            hideTimer.restart()
+          }
+        }
+      }
+
+      Timer {
+        id: hideTimer
+        interval: power.dock.hideDelay
+        onTriggered: win.revealed = hover.hovered
+      }
+
       screen: modelData
-      visible: !power.dock.maximizedOn(modelData)
       anchors { bottom: true; left: true }
-      margins { left: 6; bottom: 6 }
-      implicitWidth: pill.width + 180 // room for the tooltips
-      implicitHeight: pill.height + 34 // room for the tooltip above
+      // the window reaches the screen edge (the pill keeps its 6 px gap), so
+      // the bottom-edge strip below can catch the mouse
+      implicitWidth: Math.max(pill.width + 186, power.dock.cornerZone) // room for the tooltips
+      implicitHeight: pill.height + 40 // room for the tooltip above
       exclusionMode: ExclusionMode.Ignore
       color: "transparent"
-      mask: Region { item: pill }
+      mask: Region { item: win.shown ? pill : edgeTrigger }
+
+      Item {
+        id: edgeTrigger
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        width: power.dock.cornerZone
+        height: 3
+      }
 
       WlrLayershell.namespace: "benzo-power"
       WlrLayershell.layer: WlrLayer.Top
@@ -54,7 +90,13 @@ Item {
       Rectangle {
         id: pill
         anchors.bottom: parent.bottom
+        anchors.bottomMargin: 6
         anchors.left: parent.left
+        anchors.leftMargin: 6
+        opacity: win.shown ? 1 : 0
+        Behavior on opacity {
+          NumberAnimation { duration: 120 }
+        }
         width: buttons.implicitWidth + 12
         height: 34
         radius: height / 2

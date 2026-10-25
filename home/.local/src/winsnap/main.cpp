@@ -5,8 +5,9 @@
 //  - Drag it into a corner                        -> quarter of the screen
 //  - A translucent preview shows where it will land; release to snap.
 //  - Dragging a snapped/maximized window away restores it under the cursor:
-//    its old size when that was a normal size, else a quarter of the screen
-//    (big windows always shrink to a quarter when grabbed, as asked).
+//    its old size when that was a normal size, else half of that size
+//    (big windows always shrink to half their area when grabbed, as asked:
+//    a maximized one becomes half the screen, about 71% wide and tall).
 //  - Between two monitors the cursor stops at the shared edge while a window
 //    is dragged (an edge barrier like KDE's), so that edge snaps too; push on
 //    to cross over.
@@ -343,8 +344,11 @@ static CBox translateBox(const CBox& box, PHLMONITOR from, PHLMONITOR to) {
     return {T.x + (box.x - F.x) * (T.w / std::max(F.w, 1.0)), T.y + (box.y - F.y) * (T.h / std::max(F.h, 1.0)), box.w, box.h};
 }
 
+// Big: at least 3/4 of the screen across or down. Above 1/sqrt(2) (0.71) on
+// purpose: a big window grabbed shrinks to 0.71 of its size and must then
+// count as normal, or every later grab would shrink it again.
 static bool isBig(const CBox& box, const CBox& A) {
-    return box.w >= A.w * 0.6 || box.h >= A.h * 0.6;
+    return box.w >= A.w * 0.75 || box.h >= A.h * 0.75;
 }
 
 // The dock and the corner bar hide while a maximized window is on screen.
@@ -498,7 +502,7 @@ static eZone dragZone(PHLWINDOW w) {
     return ZONE_NONE;
 }
 
-// dragging it changes its size (un-snap / shrink to a quarter)
+// dragging it changes its size (un-snap / shrink to half its area)
 static bool needsUnsnap(PHLWINDOW w) {
     const auto mon = w->m_monitor.lock();
     return dragZone(w) != ZONE_NONE || (mon && isBig(surfaceBox(w), mon->logicalBoxMinusReserved()));
@@ -521,10 +525,13 @@ static void onDragStart(PHLWINDOW w, SP<Layout::ITarget> target, const Vector2D&
         return;
     }
     // Like Windows: a snapped window gets its old size back; big windows (and
-    // snapped ones whose old size was big too) become a quarter of the screen.
+    // snapped ones whose old size was big too) shrink to half their area, the
+    // same shape (1/sqrt 2 of the width and the height); a maximized window
+    // so becomes half the screen.
     const auto ext  = w->getFullWindowReservedArea();
-    Vector2D   size = {std::round(A.w / 2.0) - ext.topLeft.x - ext.bottomRight.x, std::round(A.h / 2.0) - ext.topLeft.y - ext.bottomRight.y};
-    if (zone != ZONE_NONE && !isBig(st->restore, A))
+    const auto base = zone == ZONE_NONE ? cur.size() : zone == ZONE_MAX || st->restore.w < 1 ? cur.size() : st->restore.size();
+    Vector2D   size = {std::round(base.x * M_SQRT1_2), std::round(base.y * M_SQRT1_2)};
+    if (zone != ZONE_NONE && st->restore.w >= 1 && !isBig(st->restore, A))
         size = st->restore.size();
     // keep the grab point: same fraction across, same height from the top
     const double frac = std::clamp((pos.x - cur.x) / std::max(cur.w, 1.0), 0.0, 1.0);
