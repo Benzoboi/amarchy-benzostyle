@@ -414,6 +414,25 @@ if T invisible-border; then
   check "a 2. monitor szélén a 2. monitor ablaka kapja a kattintást" ib3 "$(active)"
 fi
 
+if T electron; then
+  # a frameless Electron app (like Discord) must not get an invisible frame:
+  # it keeps hearing "maximized", so it never adds its shadow insets
+  espawn et1; sleep 1.5
+  sid=$(field wmtest-electron .stableId)
+  WAYLAND_DISPLAY=$NWL grim -T "$sid" "$WMTEST_DIR/et1.png"
+  edge=$(python3 -I -c "
+from PIL import Image
+im = Image.open('$WMTEST_DIR/et1.png').convert('RGBA'); w, h = im.size
+print(min(im.getpixel((x, h // 2))[3] for x in range(0, 12)), min(im.getpixel((w // 2, y))[3] for y in range(0, 12)))")
+  check "Electron ablak szélén nincs átlátszó keret (bal, felső)" "255 255" "$edge"
+  place wmtest-electron 300 200 900 600; sleep 0.5
+  g=($(geom wmtest-electron)); bx=$((g[0] + g[2] - 23)); by=$((g[1] + 16))
+  click $bx $by 1.2
+  check "saját □ gomb -> maximalizál" "1920 1080" "$(geom wmtest-electron | cut -d' ' -f3-)"
+  click 1897 16 1.2
+  check "□ újra -> vissza a normál méretre" "300 200 900 600" "$(geom wmtest-electron)"
+fi
+
 if T x11-snap; then
   (DISPLAY=:1 WAYLAND_DISPLAY= setsid glxgears >/dev/null 2>&1 &)
   gx() { N clients -j | jq -r '[.[] | select(.title == "glxgears")][0] | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"'; }

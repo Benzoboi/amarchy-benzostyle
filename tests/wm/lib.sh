@@ -48,3 +48,10 @@ fixsize() {
   done
   sleep 1
 }
+# a frameless Electron test app (own title bar + maximize button, like
+# Discord); waits until it is mapped
+# (class wmtest-electron, title = ID)
+espawn() { local id=$1
+  (WAYLAND_DISPLAY=$NWL DISPLAY= setsid electron43 --ozone-platform=wayland "$HERE/apps/electron" --wmid="$id" >"$WMTEST_DIR/$id.log" 2>&1 &)
+  waitwin wmtest-electron
+}

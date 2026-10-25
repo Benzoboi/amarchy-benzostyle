@@ -277,10 +277,32 @@ static eZone effectiveZone(PHLWINDOW w) {
 // too do that already). Browsers then got confused: their maximize button and
 // title-bar double-click worked once, then they thought they were maximized
 // already and sent nothing at all.
+// Except Electron apps (Discord, VS Code, Obsidian...): a non-maximized one
+// adds an invisible shadow frame around itself, and Hyprland draws it inside
+// the window box: an empty strip on the left and top, the right side cut off,
+// clicks off target. They keep hearing "maximized" (no frame then), and their
+// maximize button toggles (see onClientStateRequest).
+static bool isElectron(PHLWINDOW w) {
+    static std::unordered_map<pid_t, bool> cache;
+    const pid_t pid = w->getPID();
+    if (pid <= 0)
+        return false;
+    if (const auto it = cache.find(pid); it != cache.end())
+        return it->second;
+    std::error_code ec;
+    const auto      exe = std::filesystem::read_symlink(std::format("/proc/{}/exe", pid), ec);
+    bool            electron = false;
+    if (!ec) {
+        const auto res = exe.parent_path() / "resources";
+        electron       = std::filesystem::exists(res / "app.asar", ec) || std::filesystem::exists(res / "default_app.asar", ec);
+    }
+    return cache[pid] = electron;
+}
+
 static void tellMaximized(PHLWINDOW w, bool maximized) {
     if (!w || w->m_isX11 || !w->m_xdgSurface || !w->m_xdgSurface->m_toplevel)
         return;
-    w->m_xdgSurface->m_toplevel->setMaximized(maximized);
+    w->m_xdgSurface->m_toplevel->setMaximized(maximized || isElectron(w));
 }
 
 static void setLook(PHLWINDOW w, bool maximized) {
@@ -996,7 +1018,9 @@ static void onClientStateRequest(PHLWINDOWREF ref, bool minimize, std::optional<
 
     if (!validMapped(w)) {
         // asked before it is on screen (an app reopening maximized): do it once it maps
-        if (maximize.value_or(false))
+        // (not for Electron apps: they always think they are maximized, the
+        // window memory knows better)
+        if (maximize.value_or(false) && !isElectron(w))
             if (auto* st = stateFor(w, true))
                 st->pendingMax = true;
         return;
@@ -1013,7 +1037,9 @@ static void onClientStateRequest(PHLWINDOWREF ref, bool minimize, std::optional<
     if (maximize.has_value()) {
         const eZone zone = effectiveZone(w);
         WSLOG("client {} request '{}' (now {})", *maximize ? "maximize" : "unmaximize", w->m_title, zoneName(zone));
-        if (*maximize && zone != ZONE_MAX)
+        if (isElectron(w))
+            zone == ZONE_MAX ? restore(w) : toggleMaximize(w); // its button just toggles
+        else if (*maximize && zone != ZONE_MAX)
             toggleMaximize(w);
         else if (!*maximize && zone == ZONE_MAX)
             restore(w);
