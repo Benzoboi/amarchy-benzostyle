@@ -59,10 +59,11 @@ Egy korábbi állapothoz így térhetsz vissza: `git log`, majd
   megáll egy kicsit, tovább tolva átmegy). Super+nyilak, Super+Shift+Bal/Jobb
   (másik monitorra, megtartja a teljes méretet / félképernyőt); Snap Assist.
   A teljes méret eltakar mindent, szögletes sarokkal, és a széleinél nem
-  méretezhető. Elhúzva a snappelt ablak visszakapja a régi méretét, a nagy
-  (a képernyő 3/4-énél szélesebb vagy magasabb) ablak a területe felére
-  zsugorodik (szélesség és magasság × 0,71; a teljes méretű így a képernyő
-  fele lesz), és utána már nem zsugorodik tovább; csak 5 px elmozdulás után indul a húzás (a dupla
+  méretezhető. Mint Windows 11-en: a nem snappelt ablak megfogva soha nem
+  változik; a snappelt / teljes méretű ablak elhúzva visszakapja a régi
+  méretét (a címsor ugyanott marad az egér alatt). Ha a régi méret nem
+  használható (300×250-nél kisebb maradvány, vagy húzásnál majdnem a teljes
+  képernyő), a képernyő 70%×75%-át kapja; csak 5 px elmozdulás után indul a húzás (a dupla
   kattintás remegéssel sem húzás). Az appok saját – és □ gombja is ezt
   használja; teljes képernyőből (F11, videó) kilépve megmarad az előző állapot.
   Ablakmemória: minden app ott és akkora méretben nyílik, ahol bezárták

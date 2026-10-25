@@ -4,10 +4,12 @@
 //  - Drag it to the left / right edge             -> half of the screen
 //  - Drag it into a corner                        -> quarter of the screen
 //  - A translucent preview shows where it will land; release to snap.
-//  - Dragging a snapped/maximized window away restores it under the cursor:
-//    its old size when that was a normal size, else half of that size
-//    (big windows always shrink to half their area when grabbed, as asked:
-//    a maximized one becomes half the screen, about 71% wide and tall).
+//  - Like Windows 11: dragging a snapped/maximized window away restores it
+//    under the cursor at its normal size (the size it had before), the same
+//    part of the title bar under the cursor. A window that is not snapped is
+//    never resized by grabbing it. When the normal size is unknown or not
+//    usable (too small to be real, or for a drag about the whole screen
+//    anyway) a Windows-like default is used: 70% x 75% of the screen.
 //  - Between two monitors the cursor stops at the shared edge while a window
 //    is dragged (an edge barrier like KDE's), so that edge snaps too; push on
 //    to cross over.
@@ -344,11 +346,22 @@ static CBox translateBox(const CBox& box, PHLMONITOR from, PHLMONITOR to) {
     return {T.x + (box.x - F.x) * (T.w / std::max(F.w, 1.0)), T.y + (box.y - F.y) * (T.h / std::max(F.h, 1.0)), box.w, box.h};
 }
 
-// Big: at least 3/4 of the screen across or down. Above 1/sqrt(2) (0.71) on
-// purpose: a big window grabbed shrinks to 0.71 of its size and must then
-// count as normal, or every later grab would shrink it again.
-static bool isBig(const CBox& box, const CBox& A) {
-    return box.w >= A.w * 0.75 || box.h >= A.h * 0.75;
+// A normal (restore) size that can't be used: too small to be a real window
+// size (leftovers of the old shrink-on-grab rules). For a drag also one that
+// is about the whole screen (new apps open that big): pulled off the top it
+// would still fill the screen, so it comes loose at the default instead.
+static bool unusableNormal(const CBox& box, const CBox& A, bool drag) {
+    return box.w < 300 || box.h < 250 || (drag && box.w >= A.w * 0.85 && box.h >= A.h * 0.85);
+}
+
+// The surface box a snapped / maximized window gets back on `mon` (restore
+// button / double-click: exactly its old size, like Windows; drag: see above).
+static CBox normalBox(const SSnapState* st, PHLMONITOR mon, bool drag) {
+    const CBox A   = mon->logicalBoxMinusReserved();
+    CBox       box = st ? translateBox(st->restore, monitorNamed(st->restoreMon), mon) : CBox{};
+    if (unusableNormal(box, A, drag))
+        box = {A.x + A.w * 0.15, A.y + A.h * 0.125, std::round(A.w * 0.7), std::round(A.h * 0.75)};
+    return box;
 }
 
 // The dock and the corner bar hide while a maximized window is on screen.
@@ -409,12 +422,7 @@ static void restore(PHLWINDOW w) {
         mon = w->m_monitor.lock();
     if (!mon)
         return;
-    CBox box = translateBox(st->restore, monitorNamed(st->restoreMon), mon);
-    if (box.w < 50 || box.h < 50) {
-        const auto A = mon->logicalBoxMinusReserved();
-        box          = {A.x + A.w * 0.2, A.y + A.h * 0.15, A.w * 0.6, A.h * 0.7};
-    }
-    setSurfaceBox(w, fitInto(w, box, mon));
+    setSurfaceBox(w, fitInto(w, normalBox(st, mon, false), mon));
     notifyShell();
     WSLOG("restore {} -> {}", addrStr(w), boxStr(surfaceBox(w)));
 }
@@ -502,10 +510,9 @@ static eZone dragZone(PHLWINDOW w) {
     return ZONE_NONE;
 }
 
-// dragging it changes its size (un-snap / shrink to half its area)
+// dragging it changes its size (un-snap)
 static bool needsUnsnap(PHLWINDOW w) {
-    const auto mon = w->m_monitor.lock();
-    return dragZone(w) != ZONE_NONE || (mon && isBig(surfaceBox(w), mon->logicalBoxMinusReserved()));
+    return dragZone(w) != ZONE_NONE;
 }
 
 // A new move drag of `w` started at `pos`: un-snap it under the cursor.
@@ -517,22 +524,17 @@ static void onDragStart(PHLWINDOW w, SP<Layout::ITarget> target, const Vector2D&
         return;
     const eZone zone = dragZone(w);
     const auto  cur  = surfaceBox(w);
-    const CBox  A    = mon0->logicalBoxMinusReserved();
     WSLOG("drag start {} '{}' at {:.0f},{:.0f} box {} zone {}", addrStr(w), w->m_title, pos.x, pos.y, boxStr(cur), zoneName(zone));
-    if (zone == ZONE_NONE && !isBig(cur, A)) {
+    if (zone == ZONE_NONE) {
+        // like Windows: a window that is not snapped keeps its size
         syncLook(w);
         st->dragOrigin = cur;
         return;
     }
-    // Like Windows: a snapped window gets its old size back; big windows (and
-    // snapped ones whose old size was big too) shrink to half their area, the
-    // same shape (1/sqrt 2 of the width and the height); a maximized window
-    // so becomes half the screen.
-    const auto ext  = w->getFullWindowReservedArea();
-    const auto base = zone == ZONE_NONE ? cur.size() : zone == ZONE_MAX || st->restore.w < 1 ? cur.size() : st->restore.size();
-    Vector2D   size = {std::round(base.x * M_SQRT1_2), std::round(base.y * M_SQRT1_2)};
-    if (zone != ZONE_NONE && st->restore.w >= 1 && !isBig(st->restore, A))
-        size = st->restore.size();
+    // Like Windows 11: a snapped / maximized window comes loose at its normal
+    // size (the one from before it was snapped)
+    const auto     ext  = w->getFullWindowReservedArea();
+    const Vector2D size = normalBox(st, mon0, true).size();
     // keep the grab point: same fraction across, same height from the top
     const double frac = std::clamp((pos.x - cur.x) / std::max(cur.w, 1.0), 0.0, 1.0);
     const double offY = std::clamp(pos.y - cur.y, -ext.topLeft.y, size.y - 1);
@@ -1054,6 +1056,10 @@ static void loadMemory() {
         if (cols.size() < 6 || cols[0].empty())
             continue;
         try {
+            // sizes this small are leftovers of the old shrink-on-grab rules
+            // (a 533x237 browser): forget them, the app opens normally again
+            if (std::stod(cols[4]) < 300 || std::stod(cols[5]) < 250)
+                continue;
             g_memory[cols[0]] = {cols[1], std::stod(cols[2]), std::stod(cols[3]), std::stod(cols[4]), std::stod(cols[5]), cols.size() > 6 && cols[6] == "max"};
         } catch (...) {}
     }
@@ -1100,8 +1106,8 @@ static void rememberWindow(PHLWINDOW w) {
         if (const auto m = monitorNamed(st->restoreMon))
             from = m;
     }
-    if (box.w < 120 || box.h < 80)
-        return;
+    if (box.w < 300 || box.h < 250)
+        return; // (not a real window size; see loadMemory)
     g_memory[w->m_class] = {from->m_name, box.x - from->m_position.x, box.y - from->m_position.y, box.w, box.h, zone == ZONE_MAX};
     storeMemory();
     WSLOG("remember {} {} {}{}", w->m_class, from->m_name, boxStr(box), zone == ZONE_MAX ? " max" : "");

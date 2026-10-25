@@ -113,30 +113,31 @@ if T bottom-reach; then
   check "és ott is marad (nem tolja fel semmi)" "${g[1]}" "${g2[1]}"
 fi
 
-if T drag-big-shrinks; then
+if T drag-big-keeps; then
+  # like Windows 11: grabbing a window that is not snapped never resizes it
   spawn e1 # opens big (1840x920)
   g0=($(geom e1))
   read x y <<<"$(barxy e1 900)"
   drag $x $y $((x + 100)) $((y + 300))
   g=($(geom e1))
-  # half its area, the same shape: 1/sqrt(2) of the width and of the height
-  check "nagy ablak megfogva a felére zsugorodik (szélesség)" 1 "$(near ${g[2]} $((g0[2] * 7071 / 10000)) 4 && echo 1 || echo 0)"
-  check "nagy ablak megfogva a felére zsugorodik (magasság)" 1 "$(near ${g[3]} $((g0[3] * 7071 / 10000)) 4 && echo 1 || echo 0)"
+  check "nagy (nem maximalizált) ablak megfogva megtartja a méretét" "${g0[2]} ${g0[3]}" "${g[2]} ${g[3]}"
   check "az egér a címsoron marad" 1 "$([ $((x + 100)) -ge ${g[0]} ] && [ $((x + 100)) -le $((g[0] + g[2])) ] && echo 1 || echo 0)"
-  read x y <<<"$(barxy e1 200)"
-  drag $x $y $((x + 150)) $((y + 100))
-  g1=($(geom e1))
-  check "újra megfogva már nem zsugorodik tovább" "${g[2]} ${g[3]}" "${g1[2]} ${g1[3]}"
-  # a big window, maximized, then pulled down: half the screen (by area)
+  # maximized, its normal size about the whole screen: comes loose at the
+  # Windows-like default, 70% x 75% of the screen
   spawn e2
   click $(btn e2 max) 0.8
-  m=($(geom e2))
   read x y <<<"$(barxy e2 600)"
   drag $x $y $((x + 50)) $((y + 300))
   g=($(geom e2))
-  check "maximalizált nagy ablak lehúzva -> a képernyő fele (szélesség)" 1 "$(near ${g[2]} $((m[2] * 7071 / 10000)) 4 && echo 1 || echo 0)"
-  check "maximalizált nagy ablak lehúzva -> a képernyő fele (magasság)" 1 "$(near ${g[3]} $((m[3] * 7071 / 10000)) 4 && echo 1 || echo 0)"
+  check "maximalizált (képernyőnyi normál méretű) ablak lehúzva -> 70% x 75%" "1344 810" "${g[2]} ${g[3]}"
   check "és nem maximalizált" none "$(zone e2)"
+  check "az egér a címsoron marad (2)" 1 "$([ $((x + 50)) -ge ${g[0]} ] && [ $((x + 50)) -le $((g[0] + g[2])) ] && echo 1 || echo 0)"
+  # a normal size too small to be real (old leftovers): the default as well
+  spawn e3; place e3 400 300 280 200
+  click $(btn e3 max) 0.8
+  click $(btn e3 max) 0.8
+  g=($(geom e3))
+  check "túl kicsi régi méret -> visszaállítva 70% x 75%" "1344 810" "${g[2]} ${g[3]}"
 fi
 
 if T snap-drag-halves; then
@@ -514,9 +515,8 @@ if T browser; then
   checkgeom "fülsávval bal szélre -> bal fele" "1 1 958 1078" "$(geom chromium)"
   drag 700 14 900 400
   g=($(geom chromium)); g0a=($g0)
-  # (its old size was big: big windows come loose at half their area, as asked)
-  check "lehúzva -> a régi méret fele (szélesség)" 1 "$(near ${g[2]} $((g0a[2] * 7071 / 10000)) 3 && echo 1 || echo 0)"
-  check "lehúzva -> a régi méret fele (magasság)" 1 "$(near ${g[3]} $((g0a[3] * 7071 / 10000)) 3 && echo 1 || echo 0)"
+  # like Windows 11: the size it had before the snap
+  check "lehúzva -> a snap előtti méret" "${g0a[2]} ${g0a[3]}" "${g[2]} ${g[3]}"
   a=$(addr chromium)
   key -k F11; sleep 1.2
   check "F11 -> teljes képernyő" 1 "$([ "$(field chromium .fullscreen)" != 0 ] && echo 1 || echo 0)"
@@ -577,6 +577,15 @@ if T brave-reopen; then
     V click 1600 18; sleep 0.12; V click 1601 18; sleep 1.2 # back to normal, then quit
     bquit
   done
+  # like Windows 11: maximized Brave grabbed by its tab strip and pulled down
+  # comes loose at its normal size (1000x700 here), not shrunk
+  blaunch; sleep 1
+  g=($(geom brave-browser)); tx=$((g[0] + g[2] - 300)); ty=$((g[1] + 18))
+  V click $tx $ty; sleep 0.12; V click $((tx + 1)) $ty; sleep 2.2
+  check "Brave maximalizálva" "1920 1080" "$(geom brave-browser | cut -d' ' -f3-)"
+  drag 1500 18 1400 400; sleep 1
+  check "maximalizált Brave lehúzva -> a normál mérete (1000x700)" "1000 700" "$(geom brave-browser | cut -d' ' -f3-)"
+  bquit
 fi
 
 closeall
