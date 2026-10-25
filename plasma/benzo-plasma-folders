@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+# Colored folders on the Plasma desktop, the same as on the Omarchy desktop:
+# ~/.local/state/benzo-dock/folder-colors.json ({"folder name": "#rrggbb"}) is
+# what the Omarchy desktop menu writes. For each entry a tinted copy of the
+# theme's folder icon is made (like the Omarchy MultiEffect: the folder's
+# shading kept, hue and saturation from the color, a bit brighter) and the
+# folder's .directory file points at it, which Plasma (and Dolphin) show.
+# Folders whose color was removed get their .directory icon removed again.
+#   benzo-plasma-folders
+import colorsys
+import configparser
+import json
+import os
+
+from PIL import Image
+
+home = os.path.expanduser("~")
+desktop = os.path.join(home, "Asztal")
+colors_file = os.path.join(home, ".local/state/benzo-dock/folder-colors.json")
+out_dir = os.path.join(home, ".local/share/benzo/folder-icons")
+theme = open(os.path.join(home, ".local/state/omarchy/current/theme/icons.theme")).read().strip() \
+    if os.path.exists(os.path.join(home, ".local/state/omarchy/current/theme/icons.theme")) else "Yaru"
+
+src = None
+for t in (theme, "Yaru"):
+    for size in ("256x256@2x", "256x256", "48x48@2x", "48x48"):
+        p = f"/usr/share/icons/{t}/{size}/places/folder.png"
+        if os.path.exists(p):
+            src = p
+            break
+    if src:
+        break
+
+try:
+    colors = json.load(open(colors_file))
+except (OSError, ValueError):
+    colors = {}
+
+
+def tint(color):
+    r, g, b = (int(color.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    th, _, ts = colorsys.rgb_to_hls(r, g, b)
+    img = Image.open(src).convert("RGBA")
+    px = img.load()
+    for y in range(img.height):
+        for x in range(img.width):
+            pr, pg, pb, pa = px[x, y]
+            if pa == 0:
+                continue
+            _, l, _ = colorsys.rgb_to_hls(pr / 255, pg / 255, pb / 255)
+            l = min(1.0, l + 0.1)
+            nr, ng, nb = colorsys.hls_to_rgb(th, l, ts)
+            px[x, y] = (round(nr * 255), round(ng * 255), round(nb * 255), pa)
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, f"folder-{color.lstrip('#').lower()}.png")
+    tmp = path + ".new.png"
+    img.save(tmp)
+    os.replace(tmp, path)
+    return path
+
+
+def set_icon(folder, icon):
+    f = os.path.join(folder, ".directory")
+    cp = configparser.RawConfigParser()
+    cp.optionxform = str
+    if os.path.exists(f):
+        cp.read(f)
+    if icon:
+        if not cp.has_section("Desktop Entry"):
+            cp.add_section("Desktop Entry")
+        cp.set("Desktop Entry", "Icon", icon)
+    elif cp.has_option("Desktop Entry", "Icon") and "/benzo/folder-icons/" in cp.get("Desktop Entry", "Icon"):
+        cp.remove_option("Desktop Entry", "Icon")
+    else:
+        return
+    if all(not cp.items(s) for s in cp.sections()):
+        if os.path.exists(f):
+            os.remove(f)
+        return
+    with open(f, "w") as fh:
+        cp.write(fh, space_around_delimiters=False)
+
+
+if src is None:
+    raise SystemExit("no folder icon found")
+made = {}
+for name in sorted(os.listdir(desktop)):
+    folder = os.path.join(desktop, name)
+    if not os.path.isdir(folder):
+        continue
+    color = colors.get(name)
+    if color:
+        made.setdefault(color, tint(color))
+        set_icon(folder, made[color])
+        print(f"{name}: {color}")
+    else:
+        set_icon(folder, None)

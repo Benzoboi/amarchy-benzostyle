@@ -28,10 +28,10 @@ function pill(screen, align, height) {
 // (like the Omarchy dock on each monitor)
 for (var s = 0; s < screenCount; s++) {
   // --- the dock ---
-  var dock = pill(s, "center", 60);
+  var dock = pill(s, "center", 56); // 40 px icons, like the Omarchy dock
   var start = dock.addWidget("org.kde.plasma.kickoff");
   start.currentConfigGroup = ["General"];
-  start.writeConfig("icon", "start-here");
+  start.writeConfig("icon", userDataPath("data", "benzo/icons/start.svg")); // the Omarchy dock's apps button (benzo-plasma-colors)
   var tasks = dock.addWidget("org.kde.plasma.icontasks");
   tasks.currentConfigGroup = ["General"];
   tasks.writeConfig("launchers", LAUNCHERS);
@@ -64,6 +64,15 @@ for (var s = 0; s < screenCount; s++) {
   lo.writeConfig("show_switchUser", "false");
   lo.writeConfig("show_suspendToDisk", "false");
 }
+
+// --- desktop icons like the Omarchy desktop: 48 px, top-down columns from
+// the top left (like Windows), image thumbnails ---
+desktops().forEach(function (d) {
+  d.currentConfigGroup = ["General"];
+  d.writeConfig("iconSize", "2");
+  d.writeConfig("arrangement", "1");
+  d.writeConfig("previews", "true");
+});
 
 // --- desktop widgets on the main screen (right half, like the Omarchy grid) ---
 var desk = desktopForScreen(0);

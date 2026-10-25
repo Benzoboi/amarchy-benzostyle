@@ -2,8 +2,9 @@
 # Make KDE Plasma look and behave like the Omarchy desktop. Safe to run again;
 # run it inside the Plasma session. The panel / widget layout is separate
 # (benzo-plasma-layout), because it replaces whatever is on the panels.
-#  - colors from the Omarchy (Material You) theme, its wallpaper, Yaru icons,
-#    Adwaita cursor and font
+#  - colors from the Omarchy (Material You) theme, its wallpaper, its Yaru
+#    icons (the -dark variant: the same app and folder icons, light tray
+#    icons), colored desktop folders, Adwaita cursor and font
 #  - title bar buttons: app menu left, minimize / maximize / close right
 #  - Windows keys: Win+Up maximize, Win+Down restore / minimize (KWin script),
 #    Win+Left/Right snap, Win+Shift+Left/Right other monitor (KWin defaults)
@@ -24,6 +25,8 @@ kw --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.imag
 icons=$(cat "$HOME/.local/state/omarchy/current/theme/icons.theme" 2>/dev/null || echo Yaru-prussiangreen)
 [ -d "/usr/share/icons/$icons-dark" ] && icons=$icons-dark
 /usr/lib/plasma-changeicons "$icons" >/dev/null 2>&1 || true
+# colored desktop folders from the Omarchy desktop (folder-colors.json)
+benzo-plasma-folders >/dev/null
 kw --file kcminputrc --group Mouse --key cursorTheme Adwaita
 kw --file kcminputrc --group Mouse --key cursorSize 24
 kw --file kdeglobals --group General --key font "Adwaita Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"

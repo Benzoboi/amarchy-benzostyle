@@ -5,8 +5,8 @@ RightButton;NoModifier=org.kde.contextmenu
 RightButton;NoModifier=org.kde.contextmenu
 
 [Containments][1]
-ItemGeometries-1920x1080=Applet-89:1248,334,288,96,0;Applet-91:1248,440,288,304,0;Applet-90:1536,16,384,208,0;Applet-92:1536,228,384,208,0;Applet-93:1536,440,416,304,0;
-ItemGeometriesHorizontal=Applet-89:1248,334,288,96,0;Applet-91:1248,440,288,304,0;Applet-90:1536,16,384,208,0;Applet-92:1536,228,384,208,0;Applet-93:1536,440,416,304,0;
+ItemGeometries-1920x1080=
+ItemGeometriesHorizontal=
 activityId=067329bc-5b55-4923-ab13-041474cb06ea
 formfactor=0
 immutability=1
@@ -15,60 +15,14 @@ location=0
 plugin=org.kde.plasma.folder
 wallpaperplugin=org.kde.image
 
-[Containments][1][Applets][89]
-immutability=1
-plugin=org.kde.plasma.digitalclock
-
-[Containments][1][Applets][89][Configuration]
-popupHeight=400
-popupWidth=560
-
-[Containments][1][Applets][90]
-immutability=1
-plugin=org.kde.plasma.mediacontroller
-
-[Containments][1][Applets][90][Configuration]
-popupHeight=400
-popupWidth=560
-
-[Containments][1][Applets][91]
-immutability=1
-plugin=org.kde.plasma.systemmonitor.cpucore
-
-[Containments][1][Applets][91][Configuration]
-CurrentPreset=org.kde.plasma.systemmonitor
-
-[Containments][1][Applets][91][Configuration][Appearance]
-chartFace=org.kde.ksysguard.barchart
-title=Individual Core Usage
-
-[Containments][1][Applets][91][Configuration][Sensors]
-highPrioritySensorIds=["cpu/cpu.*/usage"]
-totalSensors=["cpu/all/usage"]
-
-[Containments][1][Applets][92]
-immutability=1
-plugin=org.kde.plasma.systemmonitor.memory
-
-[Containments][1][Applets][92][Configuration]
-CurrentPreset=org.kde.plasma.systemmonitor
-
-[Containments][1][Applets][92][Configuration][Appearance]
-chartFace=org.kde.ksysguard.piechart
-title=Memory Usage
-
-[Containments][1][Applets][92][Configuration][Sensors]
-highPrioritySensorIds=["memory/physical/used"]
-lowPrioritySensorIds=["memory/physical/total"]
-totalSensors=["memory/physical/usedPercent"]
-
-[Containments][1][Applets][93]
-immutability=1
-plugin=org.kde.plasma.calendar
-
 [Containments][1][ConfigDialog]
 DialogHeight=630
 DialogWidth=810
+
+[Containments][1][General]
+arrangement=1
+iconSize=2
+previews=true
 
 [Containments][1][Wallpaper][org.kde.image][General]
 Image=file:///home/benzo/.local/state/omarchy/current/theme/backgrounds/wallpaper.png
@@ -83,6 +37,11 @@ lastScreen=1
 location=0
 plugin=org.kde.plasma.folder
 wallpaperplugin=org.kde.image
+
+[Containments][20][General]
+arrangement=1
+iconSize=2
+previews=true
 
 [Containments][20][Wallpaper][org.kde.image][General]
 Image=file:///home/benzo/.local/state/omarchy/current/theme/backgrounds/wallpaper.png
@@ -106,7 +65,7 @@ popupWidth=647
 
 [Containments][51][Applets][52][Configuration][General]
 favoritesPortedToKAstats=true
-icon=start-here
+icon=/home/benzo/.local/share/benzo/icons/start.svg
 
 [Containments][51][Applets][53]
 immutability=1
@@ -272,7 +231,7 @@ popupWidth=560
 
 [Containments][70][Applets][71][Configuration][General]
 favoritesPortedToKAstats=true
-icon=start-here
+icon=/home/benzo/.local/share/benzo/icons/start.svg
 
 [Containments][70][Applets][72]
 immutability=1
@@ -420,5 +379,5 @@ show_switchUser=false
 AppletOrder=88
 
 [ScreenMapping]
-itemsOnDisabledScreens=0,067329bc-5b55-4923-ab13-041474cb06ea,15,desktop:/Adobe,desktop:/steam.desktop,desktop:/nordvpn-gui.desktop,desktop:/org.vinegarhq.Sober.desktop,desktop:/org.gnome.Nautilus.desktop,desktop:/tlauncher.desktop,desktop:/org.qbittorrent.qBittorrent.desktop,desktop:/Játékok,desktop:/ai.storyteller.photocraft.desktop,desktop:/alexander-slattery-LI748t0BK8w-unsplash.jpg,desktop:/brave-browser.desktop,desktop:/spotify.desktop,desktop:/discord.desktop,desktop:/foot.desktop,desktop:/client-testing-tool
-screenMapping=
+itemsOnDisabledScreens=
+screenMapping=desktop:/org.gnome.Nautilus.desktop,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/discord.desktop,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/tlauncher.desktop,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/foot.desktop,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/org.qbittorrent.qBittorrent.desktop,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/client-testing-tool,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/org.vinegarhq.Sober.desktop,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/ai.storyteller.photocraft.desktop,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/Játékok,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/steam.desktop,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/Adobe,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/spotify.desktop,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/alexander-slattery-LI748t0BK8w-unsplash.jpg,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/brave-browser.desktop,0,067329bc-5b55-4923-ab13-041474cb06ea,desktop:/nordvpn-gui.desktop,0,067329bc-5b55-4923-ab13-041474cb06ea

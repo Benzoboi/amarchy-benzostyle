@@ -108,6 +108,16 @@ inactiveBlend={muted}
 inactiveForeground={muted}
 """
 
+# the dock's apps button: the Yaru grid icon in the theme's text color (the
+# symbolic SVG has no color of its own, it would be black on the dark dock)
+icon_dir = os.path.join(home, ".local/share/benzo/icons")
+os.makedirs(icon_dir, exist_ok=True)
+grid = "/usr/share/icons/Yaru/scalable/actions/view-app-grid-symbolic.svg"
+if os.path.exists(grid):
+    svg = open(grid).read().replace("<path ", f'<path fill="{c.get("foreground", "#dfe3e7")}" ', 1)
+    with open(os.path.join(icon_dir, "start.svg"), "w") as f:
+        f.write(svg)
+
 dst_dir = os.path.join(home, ".local/share/color-schemes")
 os.makedirs(dst_dir, exist_ok=True)
 dst = os.path.join(dst_dir, "Benzo.colors")
