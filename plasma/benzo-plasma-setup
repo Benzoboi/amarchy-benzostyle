@@ -1,0 +1,71 @@
+#!/bin/bash
+# Make KDE Plasma look and behave like the Omarchy desktop. Safe to run again;
+# run it inside the Plasma session. The panel / widget layout is separate
+# (benzo-plasma-layout), because it replaces whatever is on the panels.
+#  - colors from the Omarchy (Material You) theme, its wallpaper, Yaru icons,
+#    Adwaita cursor and font
+#  - title bar buttons: app menu left, minimize / maximize / close right
+#  - Windows keys: Win+Up maximize, Win+Down restore / minimize (KWin script),
+#    Win+Left/Right snap, Win+Shift+Left/Right other monitor (KWin defaults)
+#  - touchpad: tap to click, natural (reversed) scrolling, like in Omarchy
+set -euo pipefail
+HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+SRC=${BENZO_PLASMA_SRC:-$HOME/benzo-desktop/plasma}
+[ "${XDG_CURRENT_DESKTOP:-}" = KDE ] || { echo "Plasmában futtasd." >&2; exit 1; }
+Q=$(command -v qdbus6 || command -v qdbus)
+kw() { kwriteconfig6 "$@"; }
+
+# --- look ---
+benzo-plasma-colors >/dev/null
+wall=$HOME/.local/state/omarchy/current/theme/backgrounds/wallpaper.png
+[ -f "$wall" ] || wall=$(readlink -f "$HOME/.local/state/omarchy/current/background")
+plasma-apply-wallpaperimage "$wall" >/dev/null
+kw --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image "file://$wall"
+icons=$(cat "$HOME/.local/state/omarchy/current/theme/icons.theme" 2>/dev/null || echo Yaru-prussiangreen)
+[ -d "/usr/share/icons/$icons-dark" ] && icons=$icons-dark
+/usr/lib/plasma-changeicons "$icons" >/dev/null 2>&1 || true
+kw --file kcminputrc --group Mouse --key cursorTheme Adwaita
+kw --file kcminputrc --group Mouse --key cursorSize 24
+kw --file kdeglobals --group General --key font "Adwaita Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+kw --file kdeglobals --group General --key menuFont "Adwaita Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+kw --file kdeglobals --group General --key toolBarFont "Adwaita Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+kw --file kdeglobals --group WM --key activeFont "Adwaita Sans,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1"
+kw --file kdeglobals --group General --key fixed "JetBrainsMono Nerd Font,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+# double click opens files, like Windows and the Omarchy desktop
+kw --file kdeglobals --group KDE --key SingleClick false
+
+# --- windows ---
+kw --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnLeft M
+kw --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnRight IAX
+kw --file kwinrc --group Windows --key FocusPolicy ClickToFocus
+kw --file kwinrc --group Windows --key ElectricBorderMaximize true
+kw --file kwinrc --group Windows --key ElectricBorderTiling true
+kw --file kwinrc --group Windows --key Placement Centered
+# no screen edge actions in the corners (the top-left one opens the overview)
+kw --file kwinrc --group Effect-overview --key BorderActivate 9
+kw --file kwinrc --group ElectricBorders --key TopLeft None
+
+# KWin script: Win+Up / Win+Down like Windows
+dst=$HOME/.local/share/kwin/scripts/benzowindows
+rm -rf "$dst.new"; mkdir -p "$(dirname "$dst")"
+cp -r "$SRC/kwin-benzowindows" "$dst.new"; rm -rf "$dst"; mv "$dst.new" "$dst"
+kw --file kwinrc --group Plugins --key benzowindowsEnabled true
+
+# free Meta+Up / Meta+Down from KWin's quick tile top / bottom
+unbind() { busctl --user call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel setForeignShortcutKeys 'asa(ai)' 4 kwin "$1" KWin "$2" 0 >/dev/null; }
+unbind "Window Quick Tile Top" "Quick Tile Window to the Top"
+unbind "Window Quick Tile Bottom" "Quick Tile Window to the Bottom"
+"$Q" org.kde.KWin /KWin reconfigure >/dev/null
+# reload the script so it can claim the freed keys
+"$Q" org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript benzowindows >/dev/null 2>&1 || true
+"$Q" org.kde.KWin /Scripting org.kde.kwin.Scripting.start >/dev/null 2>&1 || true
+
+# --- touchpad (tap to click, natural scrolling) ---
+for d in $("$Q" org.kde.KWin | grep '/org/kde/KWin/InputDevice/event'); do
+  if [ "$(busctl --user get-property org.kde.KWin "$d" org.kde.KWin.InputDevice touchpad 2>/dev/null)" = "b true" ]; then
+    busctl --user set-property org.kde.KWin "$d" org.kde.KWin.InputDevice naturalScroll b true
+    busctl --user set-property org.kde.KWin "$d" org.kde.KWin.InputDevice tapToClick b true
+  fi
+done
+
+echo "kész: Plasma beállítva (a betűtípus és a kurzor a következő bejelentkezéstől teljes)"

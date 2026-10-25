@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+# Build a KDE color scheme ("Benzo") from the current Omarchy theme colors
+# (~/.local/state/omarchy/current/theme/colors.toml, the Material You palette)
+# and apply it when Plasma is running, so Plasma looks like Omarchy.
+#   benzo-plasma-colors [--no-apply]
+import os
+import subprocess
+import sys
+import tomllib
+
+home = os.path.expanduser("~")
+src = os.path.join(home, ".local/state/omarchy/current/theme/colors.toml")
+with open(src, "rb") as f:
+    c = tomllib.load(f)
+
+
+def rgb(name, fallback="#808080"):
+    h = c.get(name, fallback).lstrip("#")
+    return ",".join(str(int(h[i:i + 2], 16)) for i in (0, 2, 4))
+
+
+bg, bg_dark, bg_darker, bg_light = rgb("background"), rgb("dark_background"), rgb("darker_background"), rgb("lighter_background")
+fg, muted, accent, sel = rgb("foreground"), rgb("muted"), rgb("accent"), rgb("selection")
+on_accent = rgb("background")
+
+
+def group(name, back, back_alt, fore=fg, selected=False):
+    lines = [
+        f"[Colors:{name}]",
+        f"BackgroundAlternate={back_alt}",
+        f"BackgroundNormal={back}",
+        f"DecorationFocus={accent}",
+        f"DecorationHover={accent}",
+        f"ForegroundActive={accent if not selected else on_accent}",
+        f"ForegroundInactive={muted if not selected else on_accent}",
+        f"ForegroundLink={rgb('blue') if not selected else on_accent}",
+        f"ForegroundNegative={rgb('red')}",
+        f"ForegroundNeutral={rgb('yellow')}",
+        f"ForegroundNormal={fore}",
+        f"ForegroundPositive={rgb('green')}",
+        f"ForegroundVisited={rgb('magenta')}",
+    ]
+    return "\n".join(lines)
+
+
+out = f"""[ColorEffects:Disabled]
+Color={bg_dark}
+ColorAmount=0
+ColorEffect=0
+ContrastAmount=0.65
+ContrastEffect=1
+IntensityAmount=0.1
+IntensityEffect=2
+
+[ColorEffects:Inactive]
+ChangeSelectionColor=true
+Color={bg_dark}
+ColorAmount=0.025
+ColorEffect=2
+ContrastAmount=0.1
+ContrastEffect=2
+Enable=false
+IntensityAmount=0
+IntensityEffect=0
+
+{group("Button", bg_light, bg_dark)}
+
+{group("Complementary", bg_darker, bg_dark)}
+
+{group("Header", bg_dark, bg)}
+
+[Colors:Header][Inactive]
+BackgroundAlternate={bg}
+BackgroundNormal={bg}
+DecorationFocus={accent}
+DecorationHover={accent}
+ForegroundActive={accent}
+ForegroundInactive={muted}
+ForegroundLink={rgb('blue')}
+ForegroundNegative={rgb('red')}
+ForegroundNeutral={rgb('yellow')}
+ForegroundNormal={fg}
+ForegroundPositive={rgb('green')}
+ForegroundVisited={rgb('magenta')}
+
+{group("Selection", accent, sel, on_accent, selected=True)}
+
+{group("Tooltip", bg_light, bg_dark)}
+
+{group("View", bg, bg_dark)}
+
+{group("Window", bg_dark, bg)}
+
+[General]
+ColorScheme=Benzo
+Name=Benzo (Omarchy)
+shadeSortColumn=true
+
+[KDE]
+contrast=4
+
+[WM]
+activeBackground={bg_dark}
+activeBlend={fg}
+activeForeground={fg}
+inactiveBackground={bg}
+inactiveBlend={muted}
+inactiveForeground={muted}
+"""
+
+dst_dir = os.path.join(home, ".local/share/color-schemes")
+os.makedirs(dst_dir, exist_ok=True)
+dst = os.path.join(dst_dir, "Benzo.colors")
+with open(dst, "w") as f:
+    f.write(out)
+print(dst)
+
+if "--no-apply" not in sys.argv and os.environ.get("XDG_CURRENT_DESKTOP") == "KDE":
+    # switching away and back makes Plasma reload a scheme it already uses
+    subprocess.run(["plasma-apply-colorscheme", "BreezeDark"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["plasma-apply-colorscheme", "Benzo"], check=False)

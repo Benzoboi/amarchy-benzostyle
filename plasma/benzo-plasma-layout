@@ -1,0 +1,30 @@
+#!/bin/bash
+# Lay out Plasma like the Omarchy desktop (dock, tray pill, power pill,
+# desktop widgets). Runs plasma/layout.js in the running Plasma shell; the
+# dock gets the apps pinned in Omarchy (~/.local/state/benzo-dock/pins.json).
+#   benzo-plasma-layout
+set -euo pipefail
+JS=${BENZO_PLASMA_LAYOUT:-$HOME/benzo-desktop/plasma/layout.js}
+PINS=$HOME/.local/state/benzo-dock/pins.json
+Q=$(command -v qdbus6 || command -v qdbus)
+
+# pinned apps -> "applications:<id>.desktop" (only the ones that exist)
+launchers=$(python3 - "$PINS" <<'EOF'
+import json, os, sys
+dirs = [os.path.expanduser("~/.local/share/applications"), "/usr/share/applications"]
+out = []
+try:
+    pins = json.load(open(sys.argv[1]))
+except Exception:
+    pins = []
+for p in pins:
+    pid = p.get("id", "")
+    if any(os.path.exists(os.path.join(d, pid + ".desktop")) for d in dirs):
+        out.append("applications:" + pid + ".desktop")
+    elif pid.startswith("/") and os.path.exists(pid):
+        out.append("file://" + pid)
+print(json.dumps(out))
+EOF
+)
+script=$(sed "s|__LAUNCHERS__|$launchers|" "$JS")
+"$Q" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$script"

@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Id": "benzowindows",
+        "Name": "benzo: Windows keys",
+        "Description": "Win+Up maximizes, Win+Down restores a maximized window or minimizes it, like Windows",
+        "Authors": [{ "Name": "benzo" }],
+        "License": "MIT",
+        "Version": "1.0",
+        "EnabledByDefault": false
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js",
+    "KPackageStructure": "KWin/Script"
+}
