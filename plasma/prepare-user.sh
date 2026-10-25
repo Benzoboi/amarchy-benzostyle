@@ -8,7 +8,8 @@
 #    other Electron apps are left alone (forcing a store could cost them their
 #    saved login in Omarchy too);
 #  - no file indexers (Baloo, GNOME localsearch) start in Plasma;
-#  - the Omarchy sleep-lock service only runs in the Hyprland session.
+#  - the Omarchy sleep-lock and Fcitx services only run in the Hyprland
+#    session (in Plasma KWin starts Fcitx).
 set -euo pipefail
 C=${XDG_CONFIG_HOME:-$HOME/.config}
 
@@ -57,6 +58,13 @@ mkdir -p "$C/systemd/user/omarchy-sleep-lock.service.d"
 cat > "$C/systemd/user/omarchy-sleep-lock.service.d/benzo-hyprland-only.conf" <<'EOF'
 # benzo: Omarchy's lock-before-suspend talks to the Omarchy shell, which only
 # runs in the Hyprland session (Plasma locks the screen itself).
+[Unit]
+ConditionEnvironment=XDG_CURRENT_DESKTOP=Hyprland
+EOF
+mkdir -p "$C/systemd/user/omarchy-fcitx5.service.d"
+cat > "$C/systemd/user/omarchy-fcitx5.service.d/benzo-hyprland-only.conf" <<'EOF'
+# benzo: in KDE Plasma, KWin starts Fcitx itself (kwinrc [Wayland] InputMethod),
+# which gives it the Wayland input method frontend; this service is for Hyprland.
 [Unit]
 ConditionEnvironment=XDG_CURRENT_DESKTOP=Hyprland
 EOF

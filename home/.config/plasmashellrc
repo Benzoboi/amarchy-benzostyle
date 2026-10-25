@@ -5,7 +5,7 @@ panelVisibility=2
 shell=org.kde.plasma.desktop
 
 [PlasmaViews][Panel 51][Defaults]
-thickness=60
+thickness=56
 
 [PlasmaViews][Panel 54]
 alignment=2
@@ -34,7 +34,7 @@ panelVisibility=2
 shell=org.kde.plasma.desktop
 
 [PlasmaViews][Panel 70][Defaults]
-thickness=60
+thickness=56
 
 [PlasmaViews][Panel 73]
 alignment=2

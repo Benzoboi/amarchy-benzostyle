@@ -46,6 +46,7 @@ files=(
   .config/baloofilerc
   .config/autostart/localsearch-3.desktop
   .config/systemd/user/omarchy-sleep-lock.service.d/benzo-hyprland-only.conf
+  .config/systemd/user/omarchy-fcitx5.service.d/benzo-hyprland-only.conf
   # KDE Plasma made to look like Omarchy (plasma/benzo-plasma-setup, -layout)
   .config/plasma-workspace/env/50-benzo-gpu.sh   # Plasma on the RTX 3060 too
   .config/kwinrc

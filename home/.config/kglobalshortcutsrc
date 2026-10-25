@@ -199,39 +199,39 @@ _k_friendly_name=KWin
 benzo-maximize=Meta+Up,none,benzo: Maximize (Win+Up)
 benzo-restore-minimize=Meta+Down,none,benzo: Restore or minimize (Win+Down)
 disableInputCapture=Meta+Shift+Esc,Meta+Shift+Esc,Disable Active Input Capture
-view_actual_size=Meta+0,Meta+0,Zoom to Actual Size
-view_zoom_in=Meta++\tMeta+=,Meta++\tMeta+=,Zoom In
-view_zoom_out=Meta+-,Meta+-,Zoom Out
+view_actual_size=Meta+0,Meta+0,Nagyítás a tényleges méretre
+view_zoom_in=Meta++\tMeta+=,Meta++\tMeta+=,Nagyítás
+view_zoom_out=Meta+-,Meta+-,Kicsinyítés
 
 [kwin][$InverseAction]
-Cycle Overview=Cycle Overview Opposite
-Increase Opacity=Decrease Opacity
-MoveZoomDown=MoveZoomUp
+Cycle Overview Opposite=Cycle Overview
+Decrease Opacity=Increase Opacity
 MoveZoomRight=MoveZoomLeft
-Switch One Desktop Down=Switch One Desktop Up
-Switch One Desktop to the Left=Switch One Desktop to the Right
+MoveZoomUp=MoveZoomDown
+Switch One Desktop Up=Switch One Desktop Down
+Switch One Desktop to the Right=Switch One Desktop to the Left
+Switch Window Down=Switch Window Up
 Switch Window Right=Switch Window Left
-Switch Window Up=Switch Window Down
 Switch to Next Desktop=Switch to Previous Desktop
 Switch to Previous Screen=Switch to Next Screen
 Switch to Screen Above=Switch to Screen Below
 Switch to Screen to the Right=Switch to Screen to the Left
 Walk Through Windows (Reverse)=Walk Through Windows
-Walk Through Windows Alternative=Walk Through Windows Alternative (Reverse)
+Walk Through Windows Alternative (Reverse)=Walk Through Windows Alternative
 Walk Through Windows of Current Application=Walk Through Windows of Current Application (Reverse)
-Walk Through Windows of Current Application Alternative (Reverse)=Walk Through Windows of Current Application Alternative
-Window Lower=Window Raise
+Walk Through Windows of Current Application Alternative=Walk Through Windows of Current Application Alternative (Reverse)
+Window Grow Horizontal=Window Shrink Horizontal
+Window Grow Vertical=Window Shrink Vertical
 Window One Desktop Down=Window One Desktop Up
-Window One Desktop to the Right=Window One Desktop to the Left
+Window One Desktop to the Left=Window One Desktop to the Right
 Window One Screen Up=Window One Screen Down
 Window One Screen to the Left=Window One Screen to the Right
 Window Pack Down=Window Pack Up
 Window Pack Left=Window Pack Right
-Window Shrink Horizontal=Window Grow Horizontal
-Window Shrink Vertical=Window Grow Vertical
+Window Raise=Window Lower
 Window to Next Screen=Window to Previous Screen
 Window to Previous Desktop=Window to Next Desktop
-view_zoom_out=view_zoom_in
+view_zoom_in=view_zoom_out
 
 [mediacontrol]
 _k_friendly_name=Media Controller

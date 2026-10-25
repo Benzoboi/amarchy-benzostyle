@@ -63,6 +63,17 @@ unbind "Window Quick Tile Bottom" "Quick Tile Window to the Bottom"
 "$Q" org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript benzowindows >/dev/null 2>&1 || true
 "$Q" org.kde.KWin /Scripting org.kde.kwin.Scripting.start >/dev/null 2>&1 || true
 
+# Fcitx (Omarchy uses it for the CapsLock compose sequences): in Plasma KWin
+# starts it, so it gets the Wayland input method frontend (Fcitx warns
+# otherwise); Omarchy's omarchy-fcitx5 service is Hyprland-only (prepare-user.sh)
+if [ -f /usr/share/applications/org.fcitx.Fcitx5.desktop ]; then
+  kw --file kwinrc --group Wayland --key VirtualKeyboardEnabled true
+  if [ "$(kreadconfig6 --file kwinrc --group Wayland --key InputMethod)" != /usr/share/applications/org.fcitx.Fcitx5.desktop ]; then
+    systemctl --user stop omarchy-fcitx5 2>/dev/null || true
+    kw --notify --file kwinrc --group Wayland --key InputMethod /usr/share/applications/org.fcitx.Fcitx5.desktop
+  fi
+fi
+
 # --- touchpad (tap to click, natural scrolling) ---
 for d in $("$Q" org.kde.KWin | grep '/org/kde/KWin/InputDevice/event'); do
   if [ "$(busctl --user get-property org.kde.KWin "$d" org.kde.KWin.InputDevice touchpad 2>/dev/null)" = "b true" ]; then
