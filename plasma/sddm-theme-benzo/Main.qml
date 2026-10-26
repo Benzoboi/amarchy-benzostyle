@@ -2,7 +2,7 @@ import QtQuick 2.0
 import SddmComponents 2.0
 
 // benzo: the Omarchy login screen plus a session switch under the password
-// box (Omarchy or Plasma). Up/Down or a click on the name changes it; Omarchy
+// box (Omarchy, Plasma or GNOME). Up/Down or a click on the name changes it; Omarchy
 // is the default every time, so a reboot or logout always leads back to it.
 Rectangle {
   id: root
@@ -20,10 +20,11 @@ Rectangle {
     return names[i] || ""
   }
 
-  // The sessions offered: Omarchy (the uwsm one) first, then Plasma (Wayland).
+  // The sessions offered: Omarchy (the uwsm one) first, then Plasma (Wayland),
+  // then GNOME (not GNOME Classic).
   // The plain Hyprland entries stay hidden; with no match, all are offered.
   property var choices: {
-    var omarchy = -1, uwsm = -1, plasma = -1, all = []
+    var omarchy = -1, uwsm = -1, plasma = -1, gnome = -1, all = []
     for (var i = 0; i < names.length; i++) {
       var name = sessionName(i)
       all.push(i)
@@ -33,12 +34,16 @@ Rectangle {
         uwsm = i
       else if (name.indexOf("Plasma") !== -1 && name.indexOf("X11") === -1 && plasma < 0)
         plasma = i
+      else if (name === "GNOME" && gnome < 0)
+        gnome = i
     }
     var picked = []
     if (omarchy >= 0 || uwsm >= 0)
       picked.push(omarchy >= 0 ? omarchy : uwsm)
     if (plasma >= 0)
       picked.push(plasma)
+    if (gnome >= 0)
+      picked.push(gnome)
     return picked.length > 0 ? picked : all
   }
   property int choice: 0
