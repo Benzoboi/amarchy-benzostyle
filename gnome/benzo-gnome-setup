@@ -64,6 +64,14 @@ gsettings set $S trans-use-custom-opacity true
 gsettings set $S trans-panel-opacity 0.0
 gsettings set $S panel-top-bottom-margins 6
 gsettings set $S panel-side-margins 8
+# auto-hide: always hidden, the mouse at the bottom edge brings it out and it
+# stays while the mouse is on it
+gsettings set $S intellihide true
+gsettings set $S intellihide-hide-from-windows false
+gsettings set $S intellihide-use-pointer true
+gsettings set $S intellihide-use-pressure false
+gsettings set $S intellihide-revealed-hover true
+gsettings set $S intellihide-close-delay 400
 
 # ArcMenu: Windows 11 style start menu, its button right before the taskbar
 A=org.gnome.shell.extensions.arcmenu
