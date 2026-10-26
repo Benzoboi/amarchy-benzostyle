@@ -113,6 +113,11 @@ for f in "$desk"/*.desktop; do
   gio set "$f" metadata::trusted true 2>/dev/null || true
 done
 
+# no file indexer in the background (GNOME starts localsearch through systemd;
+# Files still searches, just without the index)
+systemctl --user mask --now localsearch-3.service 2>/dev/null || true
+rm -rf ~/.cache/tracker3
+
 gsettings set org.gnome.shell enabled-extensions "['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', \
 'appindicatorsupport@rgcjonas.gmail.com', 'ding@rastersoft.com', 'benzo-claude@benzo', \
 'benzo-notifications@benzo']"
