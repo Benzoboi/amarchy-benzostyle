@@ -66,6 +66,24 @@ gsettings set $S trans-panel-opacity 0.85
 gsettings set $S panel-top-bottom-margins 0
 gsettings set $S panel-side-margins 0
 gsettings set $S intellihide false
+# Windows 11 taskbar behaviour: click = focus / minimize, or the previews when
+# the app has several windows; middle or Shift click = new window; Super+1..9
+# open the pinned apps; pin with right click, reorder by dragging (unlocked);
+# right click on the bar: task manager, terminal, files, taskbar settings
+gsettings set $S click-action 'TOGGLE-SHOWPREVIEW'
+gsettings set $S shift-click-action 'LAUNCH'
+gsettings set $S middle-click-action 'LAUNCH'
+gsettings set $S scroll-icon-action 'NOTHING'
+gsettings set $S hot-keys true
+gsettings set $S taskbar-locked false
+gsettings set $S context-menu-entries \
+  '[{"title": "Feladatkezelő", "cmd": "missioncenter"}, {"title": "Terminál", "cmd": "foot"}, {"title": "Fájlok", "cmd": "nautilus"}]'
+# Ctrl+Shift+Esc: task manager
+K=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/benzo-taskmgr/
+gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "['$K']"
+gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$K name 'Feladatkezelő'
+gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$K command 'missioncenter'
+gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$K binding '<Control><Shift>Escape'
 
 # ArcMenu: Windows 11 style start menu, its button right before the taskbar
 A=org.gnome.shell.extensions.arcmenu
