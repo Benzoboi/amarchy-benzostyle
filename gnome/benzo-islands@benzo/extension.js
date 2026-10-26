@@ -3,10 +3,10 @@
 // sets its opacity to 0) and each run of adjacent elements gets its own
 // rounded background.
 //
-// On an empty desktop (no window open on that monitor's workspace) all islands
-// stay out. Once a window is there they hide: the mouse at the bottom edge
-// brings out only the island for that part of the edge (left 300px: power
-// buttons, right 300px: tray, the middle: start menu + taskbar). An island
+// All islands stay out, unless a maximized or fullscreen window covers that
+// monitor. Then they hide: the mouse at the bottom edge brings out only the
+// island for that part of the edge (left 300px: power buttons, right 300px:
+// tray, the middle: start menu + taskbar). An island
 // stays out while the mouse is on it or one of its menus / window previews is
 // open. The panel reserves no space and lets clicks through, so windows use
 // the whole screen.
@@ -58,8 +58,8 @@ export default class BenzoIslands extends Extension {
             Main.overview.connect('showing', () => this._update()),
             Main.overview.connect('hidden', () => this._update()),
         ];
-        // anything that can open or empty the desktop
-        this._emptyMonitors = new Set();
+        // anything that can cover a monitor or uncover it
+        this._uncoveredMonitors = new Set();
         this._windowSignals = [
             [global.display, 'restacked'],
             [global.display, 'window-entered-monitor'],
@@ -68,8 +68,18 @@ export default class BenzoIslands extends Extension {
             [global.window_manager, 'minimize'],
             [global.window_manager, 'unminimize'],
             [global.window_manager, 'destroy'],
+            [global.window_manager, 'size-changed'],
+            [global.display, 'in-fullscreen-changed'],
             [global.workspace_manager, 'active-workspace-changed'],
-        ].map(([obj, signal]) => [obj, obj.connect(signal, () => this._queueWindowCheck())]);
+        ].flatMap(([obj, signal]) => {
+            // a signal a future GNOME renames must not take the whole extension down
+            try {
+                return [[obj, obj.connect(signal, () => this._queueWindowCheck())]];
+            } catch (e) {
+                console.warn(`benzo-islands: no ${signal} signal: ${e.message}`);
+                return [];
+            }
+        });
         this._checkWindows();
     }
 
@@ -200,11 +210,11 @@ export default class BenzoIslands extends Extension {
         });
     }
 
-    // which monitors show the bare desktop: no normal window on the active
+    // which monitors have no maximized or fullscreen window on the active
     // workspace (DING's own desktop window and taskbar-less helpers don't count)
     _checkWindows() {
         const workspace = global.workspace_manager.get_active_workspace();
-        const busy = new Set();
+        const covered = new Set();
         for (const actor of global.get_window_actors()) {
             const w = actor.meta_window;
             if (!w || w.minimized || w.skip_taskbar || w.customJS_ding)
@@ -214,9 +224,10 @@ export default class BenzoIslands extends Extension {
                 continue;
             if (!w.located_on_workspace(workspace) || !w.showing_on_its_workspace())
                 continue;
-            busy.add(w.get_monitor());
+            if (w.is_fullscreen() || w.is_maximized())
+                covered.add(w.get_monitor());
         }
-        this._emptyMonitors = new Set(Main.layoutManager.monitors.map(m => m.index).filter(i => !busy.has(i)));
+        this._uncoveredMonitors = new Set(Main.layoutManager.monitors.map(m => m.index).filter(i => !covered.has(i)));
         this._update();
     }
 
@@ -224,7 +235,7 @@ export default class BenzoIslands extends Extension {
         if (Main.overview.visible)
             return true;
         const {panel, index, actors} = island;
-        if (panel.monitor && this._emptyMonitors?.has(panel.monitor.index))
+        if (panel.monitor && this._uncoveredMonitors?.has(panel.monitor.index))
             return true;
         if (panel.taskbar?.previewMenu?.opened && actors.includes(panel.taskbar.actor))
             return true;
