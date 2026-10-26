@@ -1,5 +1,5 @@
 // Small power buttons at the left end of the panel (Dash to Panel puts the
-// panel's left box there): lock, sleep, log out, restart, shut down. The last
+// panel's left box there): lock (only with GDM), sleep, log out, restart, shut down. The last
 // three go through gnome-session-quit, which asks for confirmation itself.
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -18,7 +18,10 @@ const ACTIONS = [
 
 export default class BenzoPower extends Extension {
     enable() {
-        this._buttons = ACTIONS.map((action, i) => {
+        // GNOME only locks through GDM; with SDDM there is no screen shield,
+        // so the lock button would do nothing
+        const actions = ACTIONS.filter(a => a.id !== 'lock' || Main.screenShield);
+        this._buttons = actions.map((action, i) => {
             const button = new PanelMenu.Button(0.5, action.tip, true);
             button.accessible_name = action.tip;
             button.add_style_class_name('benzo-power-button');

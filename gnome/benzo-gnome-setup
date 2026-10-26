@@ -2,6 +2,7 @@
 # Make GNOME look like the old Omarchy desktop: one bottom panel with the power
 # buttons on the left, the start menu and the taskbar in the middle, and the
 # tray, clock and system menu on the right; desktop icons from ~/Asztal.
+# The bar is split into separate floating islands by benzo-islands.
 # Run as the user, inside a GNOME session or before the first login:
 #   ~/benzo-desktop/gnome/benzo-gnome-setup
 # Needs: dash-to-panel, arcmenu, appindicator (install-gnome.sh); it fetches
@@ -11,10 +12,12 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 EXT=~/.local/share/gnome-shell/extensions
 
-# benzo-power (our power buttons) and Desktop Icons NG
+# our extensions (power buttons, panel islands) and Desktop Icons NG
 mkdir -p "$EXT"
-rm -rf "$EXT/benzo-power@benzo"
-cp -r "$HERE/benzo-power@benzo" "$EXT/"
+for ext in benzo-power@benzo benzo-islands@benzo; do
+  rm -rf "${EXT:?}/$ext"
+  cp -r "$HERE/$ext" "$EXT/"
+done
 if [ ! -d "$EXT/ding@rastersoft.com" ]; then
   shell=$(gnome-shell --version | grep -oE '[0-9]+' | head -1)
   dl=$(curl -fsS "https://extensions.gnome.org/extension-info/?uuid=ding@rastersoft.com&shell_version=$shell" |
@@ -44,7 +47,7 @@ el = [
     {"element": "rightBox", "visible": True, "position": "stackedBR"},
     {"element": "dateMenu", "visible": True, "position": "stackedBR"},
     {"element": "systemMenu", "visible": True, "position": "stackedBR"},
-    {"element": "desktopButton", "visible": True, "position": "stackedBR"},
+    {"element": "desktopButton", "visible": False, "position": "stackedBR"},
 ]
 print(json.dumps({i: el for i in ids}))
 print(json.dumps({i: "BOTTOM" for i in ids}))
@@ -55,8 +58,12 @@ rm -f "$d2p"
 gsettings set $S panel-element-positions-monitors-sync true
 gsettings set $S panel-size 48
 gsettings set $S appicon-margin 6
+# the panel itself is invisible: benzo-islands draws one rounded island per
+# group (power | start + taskbar | tray), floating 6px above the screen edge
 gsettings set $S trans-use-custom-opacity true
-gsettings set $S trans-panel-opacity 0.85
+gsettings set $S trans-panel-opacity 0.0
+gsettings set $S panel-top-bottom-margins 6
+gsettings set $S panel-side-margins 8
 
 # ArcMenu: Windows 11 style start menu, its button right before the taskbar
 A=org.gnome.shell.extensions.arcmenu
@@ -86,5 +93,5 @@ for f in "$desk"/*.desktop; do
 done
 
 gsettings set org.gnome.shell enabled-extensions "['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', \
-'appindicatorsupport@rgcjonas.gmail.com', 'ding@rastersoft.com', 'benzo-power@benzo']"
+'appindicatorsupport@rgcjonas.gmail.com', 'ding@rastersoft.com', 'benzo-power@benzo', 'benzo-islands@benzo']"
 echo "Kész. Jelentkezz ki és be, hogy az asztali ikonok és a kikapcsoló gombok is megjelenjenek."

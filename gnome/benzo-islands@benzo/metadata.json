@@ -1,0 +1,6 @@
+{
+  "uuid": "benzo-islands@benzo",
+  "name": "Benzo panel islands",
+  "description": "Splits the Dash to Panel bar into separate floating islands: power buttons on the left, start menu + taskbar in the middle, tray and clock on the right.",
+  "shell-version": ["50", "51", "52"]
+}
