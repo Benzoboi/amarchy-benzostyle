@@ -1,0 +1,90 @@
+#!/bin/bash
+# Make GNOME look like the old Omarchy desktop: one bottom panel with the power
+# buttons on the left, the start menu and the taskbar in the middle, and the
+# tray, clock and system menu on the right; desktop icons from ~/Asztal.
+# Run as the user, inside a GNOME session or before the first login:
+#   ~/benzo-desktop/gnome/benzo-gnome-setup
+# Needs: dash-to-panel, arcmenu, appindicator (install-gnome.sh); it fetches
+# Desktop Icons NG itself and installs benzo-power from this repo.
+# New extensions show up after the next login.
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+EXT=~/.local/share/gnome-shell/extensions
+
+# benzo-power (our power buttons) and Desktop Icons NG
+mkdir -p "$EXT"
+rm -rf "$EXT/benzo-power@benzo"
+cp -r "$HERE/benzo-power@benzo" "$EXT/"
+if [ ! -d "$EXT/ding@rastersoft.com" ]; then
+  shell=$(gnome-shell --version | grep -oE '[0-9]+' | head -1)
+  dl=$(curl -fsS "https://extensions.gnome.org/extension-info/?uuid=ding@rastersoft.com&shell_version=$shell" |
+    python3 -c 'import json,sys; print(json.load(sys.stdin)["download_url"])')
+  tmp=$(mktemp -d)
+  curl -fsSL -o "$tmp/ding.zip" "https://extensions.gnome.org$dl"
+  gnome-extensions install --force "$tmp/ding.zip"
+  rm -rf "$tmp"
+fi
+
+# Dash to Panel: the same layout on every monitor, by monitor id and by index
+S=org.gnome.shell.extensions.dash-to-panel
+monitors=$(gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
+  --method org.gnome.Mutter.DisplayConfig.GetCurrentState 2>/dev/null |
+  grep -oE "\('[A-Za-z]+-[0-9]+', '[^']*', '[^']*', '[^']*'\)" |
+  sed -E "s/\('[^']*', '([^']*)', '[^']*', '([^']*)'\)/\1-\2/" | sort -u | tr '\n' ' ')
+d2p=$(mktemp)
+python3 - "$monitors" <<'PY' > "$d2p"
+import json, sys
+ids = sys.argv[1].split() + ['0', '1', '2']
+el = [
+    {"element": "showAppsButton", "visible": False, "position": "stackedTL"},
+    {"element": "activitiesButton", "visible": False, "position": "stackedTL"},
+    {"element": "leftBox", "visible": True, "position": "stackedTL"},    # benzo-power
+    {"element": "centerBox", "visible": True, "position": "centered"},   # ArcMenu button
+    {"element": "taskbar", "visible": True, "position": "centered"},
+    {"element": "rightBox", "visible": True, "position": "stackedBR"},
+    {"element": "dateMenu", "visible": True, "position": "stackedBR"},
+    {"element": "systemMenu", "visible": True, "position": "stackedBR"},
+    {"element": "desktopButton", "visible": True, "position": "stackedBR"},
+]
+print(json.dumps({i: el for i in ids}))
+print(json.dumps({i: "BOTTOM" for i in ids}))
+PY
+gsettings set $S panel-element-positions "$(sed -n 1p "$d2p")"
+gsettings set $S panel-positions "$(sed -n 2p "$d2p")"
+rm -f "$d2p"
+gsettings set $S panel-element-positions-monitors-sync true
+gsettings set $S panel-size 48
+gsettings set $S appicon-margin 6
+gsettings set $S trans-use-custom-opacity true
+gsettings set $S trans-panel-opacity 0.85
+
+# ArcMenu: Windows 11 style start menu, its button right before the taskbar
+A=org.gnome.shell.extensions.arcmenu
+gsettings set $A menu-layout '11'
+gsettings set $A position-in-panel 'Center'
+gsettings set $A menu-button-appearance 'Icon'
+
+# the old dock's pins
+gsettings set org.gnome.shell favorite-apps \
+  "['discord.desktop', 'foot.desktop', 'org.gnome.Nautilus.desktop', 'brave-browser.desktop', 'spotify.desktop']"
+
+# Windows-like behaviour, Hungarian keyboard
+gsettings set org.gnome.desktop.interface enable-hot-corners false
+gsettings set org.gnome.mutter edge-tiling true
+gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,maximize,close'
+gsettings set org.gnome.desktop.input-sources sources "[('xkb', 'hu')]"
+
+# desktop icons: trash yes, home no; shortcuts on the desktop may launch
+SD="$EXT/ding@rastersoft.com/schemas"
+gsettings --schemadir "$SD" set org.gnome.shell.extensions.ding show-home false
+gsettings --schemadir "$SD" set org.gnome.shell.extensions.ding show-trash true
+desk=$(xdg-user-dir DESKTOP)
+for f in "$desk"/*.desktop; do
+  [ -e "$f" ] || continue
+  chmod +x "$f"
+  gio set "$f" metadata::trusted true 2>/dev/null || true
+done
+
+gsettings set org.gnome.shell enabled-extensions "['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', \
+'appindicatorsupport@rgcjonas.gmail.com', 'ding@rastersoft.com', 'benzo-power@benzo']"
+echo "Kész. Jelentkezz ki és be, hogy az asztali ikonok és a kikapcsoló gombok is megjelenjenek."
