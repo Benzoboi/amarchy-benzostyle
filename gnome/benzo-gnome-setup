@@ -1,19 +1,22 @@
 #!/bin/bash
-# Make GNOME look like the old Omarchy desktop: one bottom panel with the power
-# buttons on the left, the start menu and the taskbar in the middle, and the
-# tray, clock and system menu on the right; desktop icons from ~/Asztal.
+# Make GNOME look like the old Omarchy desktop: one bottom panel with the start
+# menu and the taskbar on the left, and the tray (with the
+# Claude usage), clock and system menu on the right; notifications in the top
+# right corner; desktop icons from ~/Asztal.
 # Run as the user, inside a GNOME session or before the first login:
 #   ~/benzo-desktop/gnome/benzo-gnome-setup
 # Needs: dash-to-panel, arcmenu, appindicator (install-gnome.sh); it fetches
-# Desktop Icons NG itself and installs benzo-power from this repo.
+# Desktop Icons NG itself and installs benzo-claude and benzo-notifications
+# from this repo. benzo-claude reads Omarchy's omarchy-agent-usage-update.
 # New extensions show up after the next login.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 EXT=~/.local/share/gnome-shell/extensions
 
-# our extensions (power buttons) and Desktop Icons NG
+# our extensions (Claude usage, notification corner) and Desktop Icons NG
 mkdir -p "$EXT"
-for ext in benzo-power@benzo; do
+rm -rf "$EXT/benzo-power@benzo"   # the power buttons were dropped again
+for ext in benzo-claude@benzo benzo-notifications@benzo; do
   rm -rf "${EXT:?}/$ext"
   cp -r "$HERE/$ext" "$EXT/"
 done
@@ -40,9 +43,9 @@ ids = sys.argv[1].split() + ['0', '1', '2']
 el = [
     {"element": "showAppsButton", "visible": False, "position": "stackedTL"},
     {"element": "activitiesButton", "visible": False, "position": "stackedTL"},
-    {"element": "leftBox", "visible": True, "position": "stackedTL"},    # benzo-power
-    {"element": "centerBox", "visible": True, "position": "centered"},   # ArcMenu button
-    {"element": "taskbar", "visible": True, "position": "centered"},
+    {"element": "leftBox", "visible": True, "position": "stackedTL"},
+    {"element": "centerBox", "visible": True, "position": "stackedTL"},  # ArcMenu button
+    {"element": "taskbar", "visible": True, "position": "stackedTL"},
     {"element": "rightBox", "visible": True, "position": "stackedBR"},
     {"element": "dateMenu", "visible": True, "position": "stackedBR"},
     {"element": "systemMenu", "visible": True, "position": "stackedBR"},
@@ -92,5 +95,6 @@ for f in "$desk"/*.desktop; do
 done
 
 gsettings set org.gnome.shell enabled-extensions "['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com', \
-'appindicatorsupport@rgcjonas.gmail.com', 'ding@rastersoft.com', 'benzo-power@benzo']"
-echo "Kész. Jelentkezz ki és be, hogy az asztali ikonok és a kikapcsoló gombok is megjelenjenek."
+'appindicatorsupport@rgcjonas.gmail.com', 'ding@rastersoft.com', 'benzo-claude@benzo', \
+'benzo-notifications@benzo']"
+echo "Kész. Jelentkezz ki és be, hogy az új kiegészítők (asztali ikonok, Claude, értesítések) betöltődjenek."

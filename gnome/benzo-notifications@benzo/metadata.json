@@ -1,0 +1,6 @@
+{
+  "uuid": "benzo-notifications@benzo",
+  "name": "Benzo notification corner",
+  "description": "Notification banners in the top right corner instead of the top middle.",
+  "shell-version": ["50", "51", "52"]
+}

@@ -1,6 +1,0 @@
-{
-  "uuid": "benzo-power@benzo",
-  "name": "Benzo power buttons",
-  "description": "Lock, sleep, log out, restart and shut down at the left end of the panel, like the old Omarchy power tray.",
-  "shell-version": ["50", "51", "52"]
-}
