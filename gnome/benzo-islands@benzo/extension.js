@@ -92,7 +92,6 @@ export default class BenzoIslands extends Extension {
                 actor.remove_all_transitions();
                 actor.translation_y = 0;
                 actor.opacity = 255;
-                Main.layoutManager.untrackChrome(actor);
             }
         }
         for (const panel of (this._panels ?? []).filter(p => alive.has(p)))
@@ -105,14 +104,13 @@ export default class BenzoIslands extends Extension {
     }
 
     // reserve = true gives the panel back what Dash to Panel set up: a strut at
-    // the bottom and clicks on the whole bar
+    // the bottom and clicks on the whole bar. Without it only the islands' own
+    // buttons are reactive, so clicks on the empty bar reach the windows below
+    // (GNOME 50+ has no chrome input region any more, picking decides).
     _setPanelChrome(panel, reserve) {
         const boxData = this._trackedData(panel.panelBox);
         if (boxData)
             boxData.affectsStruts = reserve;
-        const panelData = this._trackedData(panel);
-        if (panelData)
-            panelData.affectsInputRegion = reserve;
         for (const actor of [panel, panel.panel, panel.panelBox]) {
             if (!actor)
                 continue;
@@ -151,8 +149,6 @@ export default class BenzoIslands extends Extension {
                         part = 'end';
                     actor.add_style_class_name('benzo-island');
                     actor.add_style_class_name(`benzo-island-${part}`);
-                    // only the islands take clicks, not the empty bar between them
-                    Main.layoutManager.trackChrome(actor, {affectsInputRegion: true});
                     actor.translation_y = SLIDE;
                     actor.opacity = 0;
                 });
