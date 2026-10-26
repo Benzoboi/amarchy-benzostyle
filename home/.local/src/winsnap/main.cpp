@@ -85,6 +85,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <unordered_map>
@@ -124,6 +125,7 @@ struct SSnapState {
     bool          touched = false; // the user moved / resized / snapped it
     bool          pendingMax = false; // the app asked to open maximized
     std::optional<CBox> dragOrigin;    // where the current drag picked it up
+    std::chrono::steady_clock::time_point leftFullscreen; // when it last left fullscreen
 };
 
 struct SMemory {
@@ -272,37 +274,30 @@ static eZone effectiveZone(PHLWINDOW w) {
 
 // Maximized windows are square and borderless, like on Windows. Applied right
 // away (not through a spawned hyprctl) so it can never land out of order.
-// Tell the app the truth about being maximized. Hyprland tells every app it
-// is maximized from the start (to keep shadows away; the tiled states it sends
-// too do that already). Browsers then got confused: their maximize button and
-// title-bar double-click worked once, then they thought they were maximized
-// already and sent nothing at all.
-// Except Electron apps (Discord, VS Code, Obsidian...): a non-maximized one
-// adds an invisible shadow frame around itself, and Hyprland draws it inside
-// the window box: an empty strip on the left and top, the right side cut off,
-// clicks off target. They keep hearing "maximized" (no frame then), and their
-// maximize button toggles (see onClientStateRequest).
-static bool isElectron(PHLWINDOW w) {
-    static std::unordered_map<pid_t, bool> cache;
-    const pid_t pid = w->getPID();
-    if (pid <= 0)
-        return false;
-    if (const auto it = cache.find(pid); it != cache.end())
-        return it->second;
-    std::error_code ec;
-    const auto      exe = std::filesystem::read_symlink(std::format("/proc/{}/exe", pid), ec);
-    bool            electron = false;
-    if (!ec) {
-        const auto res = exe.parent_path() / "resources";
-        electron       = std::filesystem::exists(res / "app.asar", ec) || std::filesystem::exists(res / "default_app.asar", ec);
-    }
-    return cache[pid] = electron;
-}
-
-static void tellMaximized(PHLWINDOW w, bool maximized) {
+// Every app hears "maximized", all the time, like Hyprland does it itself:
+// otherwise apps that draw their own frame (Brave, Discord and every other
+// Chromium / Electron app) add an invisible shadow border around themselves,
+// and Hyprland can't cut that off (it ignores the xdg window geometry offset):
+// an empty strip on the left and top, the right side cut off, clicks off
+// target. Their own maximize button then always asks to *un*maximize: winsnap
+// takes that as a toggle (onClientStateRequest).
+static void tellMaximized(PHLWINDOW w) {
     if (!w || w->m_isX11 || !w->m_xdgSurface || !w->m_xdgSurface->m_toplevel)
         return;
-    w->m_xdgSurface->m_toplevel->setMaximized(maximized || isElectron(w));
+    w->m_xdgSurface->m_toplevel->setMaximized(true);
+}
+
+// After an app's own maximize request: one configure without "maximized",
+// then (in a configure of its own, right after) "maximized" again. Chromium
+// asks to unmaximize, then ignores its own button until it has seen that
+// state once (it worked once, then never). Back to back, the app only draws
+// the last state: no frame shows.
+static void pulseMaximized(PHLWINDOW w) {
+    if (!w || w->m_isX11 || !w->m_xdgSurface || !w->m_xdgSurface->m_toplevel)
+        return;
+    w->m_xdgSurface->m_toplevel->setMaximized(false);
+    // (doLater runs in order: after the configure just scheduled)
+    g_pEventLoopManager->doLater([ref = PHLWINDOWREF{w}] { tellMaximized(ref.lock()); });
 }
 
 static void setLook(PHLWINDOW w, bool maximized) {
@@ -310,7 +305,6 @@ static void setLook(PHLWINDOW w, bool maximized) {
     if (!st || st->maxLook == maximized)
         return;
     st->maxLook = maximized;
-    tellMaximized(w, maximized);
     for (const char* prop : {"rounding", "border_size"})
         (void)Config::Actions::setProp(prop, maximized ? "0" : "unset", w);
     // the border is part of the reserved area: recompute it now, the
@@ -1016,15 +1010,10 @@ static void onClientStateRequest(PHLWINDOWREF ref, bool minimize, std::optional<
     if (!w)
         return;
 
-    if (!validMapped(w)) {
-        // asked before it is on screen (an app reopening maximized): do it once it maps
-        // (not for Electron apps: they always think they are maximized, the
-        // window memory knows better)
-        if (maximize.value_or(false) && !isElectron(w))
-            if (auto* st = stateFor(w, true))
-                st->pendingMax = true;
+    // asked before it is on screen: ignored, apps always think they are
+    // maximized (they all hear so); the window memory reopens maximized ones
+    if (!validMapped(w))
         return;
-    }
 
     if (minimize) {
         WSLOG("client minimize request '{}'", w->m_title);
@@ -1032,20 +1021,21 @@ static void onClientStateRequest(PHLWINDOWREF ref, bool minimize, std::optional<
         return;
     }
 
-    // The app knows whether it is maximized (tellMaximized), so its request
-    // means just that: maximize, or restore.
+    // The app always thinks it is maximized (tellMaximized): an unmaximize
+    // request is its maximize button or title-bar double-click, a toggle. A
+    // maximize request only maximizes, but not right after fullscreen (F11,
+    // a video): browsers ask for it then because they think they were.
     if (maximize.has_value()) {
         const eZone zone = effectiveZone(w);
+        const auto* st   = stateFor(w, false);
         WSLOG("client {} request '{}' (now {})", *maximize ? "maximize" : "unmaximize", w->m_title, zoneName(zone));
-        if (isElectron(w))
-            zone == ZONE_MAX ? restore(w) : toggleMaximize(w); // its button just toggles
-        else if (*maximize && zone != ZONE_MAX)
+        if (!*maximize)
+            zone == ZONE_MAX ? restore(w) : toggleMaximize(w);
+        else if (isFullscreen(w) || (st && std::chrono::steady_clock::now() - st->leftFullscreen < std::chrono::milliseconds(1500)))
+            WSLOG("  ignored: just left fullscreen");
+        else if (zone != ZONE_MAX)
             toggleMaximize(w);
-        else if (!*maximize && zone == ZONE_MAX)
-            restore(w);
-        else
-            syncLook(w); // (it was told something stale: tell it again)
-        tellMaximized(w, effectiveZone(w) == ZONE_MAX);
+        pulseMaximized(w);
     }
 }
 
@@ -1229,9 +1219,9 @@ static void applyMemory(PHLWINDOW w) {
 // before the window maps
 static void onWindowOpenEarly(PHLWINDOW w) {
     watchWindow(w);
-    // not maximized (Hyprland just told it so; winsnap maximizes it for real
-    // if it should be)
-    tellMaximized(w, false);
+    // (no "maximized" yet: Hyprland says so itself when it maps. Said before,
+    // a browser reopening believed it was maximized and took its own size
+    // instead of the remembered one)
     // dialogs keep their own size (the "open big" rule is for main windows)
     auto& size = w->m_ruleApplicator->static_.size;
     if (isDialog(w) && size && size->x == OPEN_SIZE_X)
@@ -1265,6 +1255,11 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     loadMemory();
     g_listeners.push_back(Event::bus()->m_events.window.openEarly.listen([](PHLWINDOW w) { onWindowOpenEarly(w); }));
     g_listeners.push_back(Event::bus()->m_events.window.close.listen([](PHLWINDOW w) { rememberWindow(w); }));
+    g_listeners.push_back(Event::bus()->m_events.window.fullscreen.listen([](PHLWINDOW w) {
+        if (w && !isFullscreen(w))
+            if (auto* st = stateFor(w, true))
+                st->leftFullscreen = std::chrono::steady_clock::now();
+    }));
     g_listeners.push_back(Event::bus()->m_events.window.open.listen([](PHLWINDOW w) { onWindowOpen(w); }));
     for (const auto& w : Desktop::windowState()->windows())
         watchWindow(w);

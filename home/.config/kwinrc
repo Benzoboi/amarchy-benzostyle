@@ -12,6 +12,10 @@ TopLeft=None
 [Plugins]
 benzowindowsEnabled=true
 
+[Tiling][dee365d6-d858-43c3-ae5e-91d57bcc832c][]
+padding=4
+tiles={"layoutDirection":"horizontal","tiles":[{"width":0.25},{"width":0.5},{"width":0.25}]}
+
 [Tiling][dee365d6-d858-43c3-ae5e-91d57bcc832c][85232867-912e-4e00-bc25-52000bfcd964]
 padding=4
 tiles={"layoutDirection":"horizontal","tiles":[{"width":0.25},{"width":0.5},{"width":0.25}]}
@@ -21,8 +25,8 @@ padding=4
 tiles={"layoutDirection":"horizontal","tiles":[{"width":0.25},{"width":0.5},{"width":0.25}]}
 
 [Wayland]
-InputMethod=/usr/share/applications/org.fcitx.Fcitx5.desktop
-VirtualKeyboardEnabled=true
+InputMethod=
+VirtualKeyboardEnabled=false
 
 [Windows]
 ElectricBorderMaximize=true

@@ -52,6 +52,8 @@ files=(
   .config/kwinrc
   .config/kglobalshortcutsrc
   .config/kdeglobals
+  .config/kxkbrc                                 # Hungarian keyboard in Plasma
+  .config/fcitx5/profile
   .config/kcminputrc
   .config/kscreenlockerrc
   .config/plasmashellrc

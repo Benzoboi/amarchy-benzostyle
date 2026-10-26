@@ -10,6 +10,8 @@ video/matroska=vlc.desktop
 text/plain=omawrite.desktop
 text/markdown=omawrite.desktop
 text/x-markdown=omawrite.desktop
+application/vnd.openxmlformats-officedocument.wordprocessingml.template=ai.storyteller.wordcraft.desktop
 
 [Added Associations]
 video/matroska=vlc.desktop;
+application/vnd.openxmlformats-officedocument.wordprocessingml.template=ai.storyteller.wordcraft.desktop;
