@@ -45,6 +45,9 @@ files=(
   .config/kwalletrc
   .config/baloofilerc
   .config/autostart/localsearch-3.desktop
+  .config/autostart/org.fcitx.Fcitx5.desktop        # valid Hidden overrides: GNOME ignored the bare ones
+  .config/autostart/limine-snapper-notify.desktop
+  .config/autostart/print-applet.desktop
   .config/systemd/user/omarchy-sleep-lock.service.d/benzo-hyprland-only.conf
   .config/systemd/user/omarchy-fcitx5.service.d/benzo-hyprland-only.conf
   # KDE Plasma made to look like Omarchy (plasma/benzo-plasma-setup, -layout)
