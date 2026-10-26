@@ -77,7 +77,8 @@ gsettings set $S scroll-icon-action 'NOTHING'
 gsettings set $S hot-keys true
 gsettings set $S taskbar-locked false
 gsettings set $S context-menu-entries \
-  '[{"title": "Feladatkezelő", "cmd": "missioncenter"}, {"title": "Terminál", "cmd": "foot"}, {"title": "Fájlok", "cmd": "nautilus"}]'
+  '[{"title": "Feladatkezelő", "cmd": "missioncenter"}, {"title": "Terminál", "cmd": "foot"}, {"title": "Fájlok", "cmd": "nautilus"},
+    {"title": "Tálca beállításai", "cmd": "gnome-extensions prefs dash-to-panel@jderose9.github.com"}]'
 # Ctrl+Shift+Esc: task manager
 K=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/benzo-taskmgr/
 gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "['$K']"
