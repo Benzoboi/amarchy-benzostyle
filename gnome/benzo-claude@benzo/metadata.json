@@ -1,0 +1,6 @@
+{
+  "uuid": "benzo-claude@benzo",
+  "name": "Benzo Claude usage",
+  "description": "A small Claude logo in the tray with the Claude Code plan usage (5-hour and weekly limits), from Omarchy's omarchy-agent-usage-update.",
+  "shell-version": ["50", "51", "52"]
+}

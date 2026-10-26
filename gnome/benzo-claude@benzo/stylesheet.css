@@ -1,0 +1,9 @@
+.benzo-claude-box { spacing: 4px; }
+.benzo-claude-icon { icon-size: 16px; }
+.benzo-claude-label { font-size: 9pt; font-weight: bold; }
+.benzo-claude-alarm { color: #f7768e; }
+.benzo-claude-bar { height: 6px; border-radius: 3px; background-color: rgba(255, 255, 255, 0.12); min-width: 220px; }
+.benzo-claude-fill { height: 6px; border-radius: 3px; background-color: #d97757; }
+.benzo-claude-fill.benzo-claude-alarm { background-color: #f7768e; }
+.benzo-claude-row { spacing: 4px; padding: 2px 0; }
+.benzo-claude-dim { color: rgba(255, 255, 255, 0.6); font-size: 9pt; }

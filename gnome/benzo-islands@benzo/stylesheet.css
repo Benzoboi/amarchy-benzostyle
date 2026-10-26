@@ -1,9 +1,0 @@
-/* the islands: same dark as the Benzo color scheme, rounded like the old dock */
-.benzo-island {
-  background-color: rgba(24, 28, 31, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.benzo-island-single { border-radius: 14px; padding: 0 6px; }
-.benzo-island-start { border-radius: 14px 0 0 14px; border-right-width: 0; padding-left: 6px; }
-.benzo-island-mid { border-radius: 0; border-left-width: 0; border-right-width: 0; }
-.benzo-island-end { border-radius: 0 14px 14px 0; border-left-width: 0; padding-right: 6px; }
