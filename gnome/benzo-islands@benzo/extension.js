@@ -3,16 +3,19 @@
 // sets its opacity to 0) and each run of adjacent elements gets its own
 // rounded background.
 //
-// The islands hide on their own: the mouse at the bottom edge brings out only
-// the island for that part of the edge (left 300px: power buttons, right
-// 300px: tray, the middle: start menu + taskbar). An island stays out while
-// the mouse is on it or one of its menus / window previews is open. The panel
-// reserves no space and lets clicks through, so windows use the whole screen.
+// On an empty desktop (no window open on that monitor's workspace) all islands
+// stay out. Once a window is there they hide: the mouse at the bottom edge
+// brings out only the island for that part of the edge (left 300px: power
+// buttons, right 300px: tray, the middle: start menu + taskbar). An island
+// stays out while the mouse is on it or one of its menus / window previews is
+// open. The panel reserves no space and lets clicks through, so windows use
+// the whole screen.
 //
 // Dash to Panel rebuilds its panels on settings and monitor changes and emits
 // 'panels-created' each time, so everything is set up again then.
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -55,6 +58,19 @@ export default class BenzoIslands extends Extension {
             Main.overview.connect('showing', () => this._update()),
             Main.overview.connect('hidden', () => this._update()),
         ];
+        // anything that can open or empty the desktop
+        this._emptyMonitors = new Set();
+        this._windowSignals = [
+            [global.display, 'restacked'],
+            [global.display, 'window-entered-monitor'],
+            [global.display, 'window-left-monitor'],
+            [global.window_manager, 'map'],
+            [global.window_manager, 'minimize'],
+            [global.window_manager, 'unminimize'],
+            [global.window_manager, 'destroy'],
+            [global.workspace_manager, 'active-workspace-changed'],
+        ].map(([obj, signal]) => [obj, obj.connect(signal, () => this._queueWindowCheck())]);
+        this._checkWindows();
     }
 
     disable() {
@@ -64,6 +80,11 @@ export default class BenzoIslands extends Extension {
         this._cursorTracker = null;
         this._overviewIds?.forEach(id => Main.overview.disconnect(id));
         this._overviewIds = null;
+        this._windowSignals?.forEach(([obj, id]) => obj.disconnect(id));
+        this._windowSignals = null;
+        if (this._windowCheckId)
+            GLib.source_remove(this._windowCheckId);
+        this._windowCheckId = 0;
         if (this._extensionStateId)
             Main.extensionManager.disconnect(this._extensionStateId);
         if (this._panelsCreatedId)
@@ -168,10 +189,43 @@ export default class BenzoIslands extends Extension {
         this._update();
     }
 
+    _queueWindowCheck() {
+        if (this._windowCheckId)
+            return;
+        // after the window settled (a closing window still counts at 'destroy')
+        this._windowCheckId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
+            this._windowCheckId = 0;
+            this._checkWindows();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // which monitors show the bare desktop: no normal window on the active
+    // workspace (DING's own desktop window and taskbar-less helpers don't count)
+    _checkWindows() {
+        const workspace = global.workspace_manager.get_active_workspace();
+        const busy = new Set();
+        for (const actor of global.get_window_actors()) {
+            const w = actor.meta_window;
+            if (!w || w.minimized || w.skip_taskbar || w.customJS_ding)
+                continue;
+            if (w.window_type !== Meta.WindowType.NORMAL && w.window_type !== Meta.WindowType.DIALOG &&
+                w.window_type !== Meta.WindowType.MODAL_DIALOG)
+                continue;
+            if (!w.located_on_workspace(workspace) || !w.showing_on_its_workspace())
+                continue;
+            busy.add(w.get_monitor());
+        }
+        this._emptyMonitors = new Set(Main.layoutManager.monitors.map(m => m.index).filter(i => !busy.has(i)));
+        this._update();
+    }
+
     _wanted(island, x, y) {
         if (Main.overview.visible)
             return true;
         const {panel, index, actors} = island;
+        if (panel.monitor && this._emptyMonitors?.has(panel.monitor.index))
+            return true;
         if (panel.taskbar?.previewMenu?.opened && actors.includes(panel.taskbar.actor))
             return true;
         const source = panel.menuManager?.activeMenu?.sourceActor;
