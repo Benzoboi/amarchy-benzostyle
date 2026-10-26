@@ -1,6 +1,7 @@
 // Small power buttons at the left end of the panel (Dash to Panel puts the
-// panel's left box there): lock (only with GDM), sleep, log out, restart, shut down. The last
-// three go through gnome-session-quit, which asks for confirmation itself.
+// panel's left box there): lock (only with GDM), sleep, log out, restart,
+// shut down. The last three go through gnome-session-quit, which asks for
+// confirmation itself.
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
