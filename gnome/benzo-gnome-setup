@@ -101,6 +101,9 @@ gsettings set org.gnome.desktop.interface enable-hot-corners false
 gsettings set org.gnome.mutter edge-tiling true
 gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,maximize,close'
 gsettings set org.gnome.desktop.input-sources sources "[('xkb', 'hu')]"
+# never auto-suspend
+gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'
+gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type 'nothing'
 
 # desktop icons: trash yes, home no; shortcuts on the desktop may launch
 SD="$EXT/ding@rastersoft.com/schemas"
