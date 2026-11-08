@@ -2,7 +2,7 @@
 // Omarchy bar's agents widget: the label is the 5-hour session use, the menu
 // shows the session and weekly limits with their reset times. The numbers
 // come from Omarchy's own omarchy-agent-usage-update, which writes
-// ~/.local/state/omarchy/agents/usage/claude.json; we run it every 5 minutes
+// ~/.local/state/omarchy/agents/usage/claude.json; we run it every 30 seconds
 // (and when the menu opens on stale data) and read that file.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -13,8 +13,8 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-const REFRESH_SECONDS = 300;
-const STALE_SECONDS = 60;
+const REFRESH_SECONDS = 30;
+const STALE_SECONDS = 15;
 const ALARM = 0.9;
 const DAYS = ['', 'hétfő', 'kedd', 'szerda', 'csütörtök', 'péntek', 'szombat', 'vasárnap'];
 const LABELS = {

@@ -1,0 +1,9 @@
+[SddmGreeterTheme]
+Name=Benzo Ubuntu
+Description=Clean Ubuntu-style login screen with a GNOME / Omarchy session switch
+Author=benzo
+Type=sddm-theme
+Version=1.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+QtVersion=6
